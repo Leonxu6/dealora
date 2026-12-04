@@ -4,9 +4,9 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { call, type Company, type Email, EMPLOYEE_PROFILE, type Stage } from '@/plugins/dealora/api'
+import { call, type Company, type Email, EMPLOYEE_PROFILE, employeeRoute, type Stage } from '@/plugins/dealora/api'
 
-export { call, type Company, type Email, EMPLOYEE_PROFILE, type Stage }
+export { call, type Company, type Email, EMPLOYEE_PROFILE, employeeRoute, type Stage }
 
 export const PRODUCT_STAGES = [
   'new',

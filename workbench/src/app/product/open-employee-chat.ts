@@ -9,7 +9,7 @@ import { host } from '@hermes/plugin-sdk'
 
 import { CANONICAL_CHAT_TITLE, openBotCanonicalChat } from '@/plugins/hermes-bots/canonical-chat'
 
-import { EMPLOYEE_PROFILE } from './api'
+import { EMPLOYEE_PROFILE, employeeRoute } from './api'
 
 let started = false
 
@@ -22,7 +22,7 @@ export async function ensureEmployeeChat(): Promise<void> {
 
   for (let attempt = 0; attempt < 30; attempt++) {
     try {
-      const res = await host.requestProfile<{ sessions?: unknown[] }>(EMPLOYEE_PROFILE, 'session.list', {
+      const res = await host.requestProfile<{ sessions?: unknown[] }>(await employeeRoute(), 'session.list', {
         title: CANONICAL_CHAT_TITLE,
         include_hidden: true,
         limit: 1

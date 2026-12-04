@@ -3,10 +3,56 @@
  * (`plugin.dealora.*`), routed to the employee's profile on the host gateway.
  */
 
-import { host, useQuery } from '@hermes/plugin-sdk'
+import { host, type PluginProfileRoute, useQuery } from '@hermes/plugin-sdk'
 
 /** The employee this workbench watches. One employee per workbench in phase 1. */
 export const EMPLOYEE_PROFILE = 'dora'
+
+export type EmployeeRoute = PluginProfileRoute | string
+
+let knownRoute: EmployeeRoute | null = null
+let findingRoute: Promise<EmployeeRoute> | null = null
+
+/** Where the employee's requests go: the route the host lists for her profile.
+ *  A bare profile name is taken only while the machine knows a single, local
+ *  gateway; once it also knows another (the Mac app saves her gateway as a
+ *  remote connection, and every browser on the machine reads that list), only
+ *  a route reaches her. The name is the fallback where nothing is listed. */
+export function employeeRoute(): Promise<EmployeeRoute> {
+  if (knownRoute) {
+    return Promise.resolve(knownRoute)
+  }
+
+  findingRoute ??= findEmployeeRoute().finally(() => {
+    findingRoute = null
+  })
+
+  return findingRoute
+}
+
+async function findEmployeeRoute(): Promise<EmployeeRoute> {
+  let routes: PluginProfileRoute[]
+
+  try {
+    routes = await host.profileRoutes()
+  } catch {
+    // No connection routing here: the name is the route.
+    return EMPLOYEE_PROFILE
+  }
+
+  const route =
+    routes.find(candidate => candidate.targetProfile === EMPLOYEE_PROFILE && candidate.primary) ??
+    routes.find(candidate => candidate.targetProfile === EMPLOYEE_PROFILE)
+
+  if (!route) {
+    // Her profile is not listed yet: try the name and ask again next time.
+    return EMPLOYEE_PROFILE
+  }
+
+  knownRoute = route
+
+  return route
+}
 
 export type Stage =
   | 'new'
@@ -149,8 +195,8 @@ export interface EmployeeContext {
   knowledge: { name: string; size: number }[]
 }
 
-export function call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
-  return host.requestProfile<T>(EMPLOYEE_PROFILE, `plugin.dealora.${method}`, params)
+export async function call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+  return host.requestProfile<T>(await employeeRoute(), `plugin.dealora.${method}`, params)
 }
 
 const key = (...parts: unknown[]) => ['dealora', EMPLOYEE_PROFILE, ...parts]
@@ -219,7 +265,14 @@ export function openCardSession(card: Card): void {
     return
   }
 
-  void host.openSession(sessionId, { intent: 'stack', profile: EMPLOYEE_PROFILE, tabTitle: card.title })
+  void employeeRoute().then(route =>
+    host.openSession(sessionId, {
+      intent: 'stack',
+      profile: EMPLOYEE_PROFILE,
+      ...(typeof route !== 'string' && route.mode === 'remote' ? { route } : {}),
+      tabTitle: card.title
+    })
+  )
 }
 
 export const cardStatusLabel: Record<string, string> = {

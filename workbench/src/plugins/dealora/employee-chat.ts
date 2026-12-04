@@ -1,6 +1,6 @@
 import { host } from '@hermes/plugin-sdk'
 
-import { EMPLOYEE_PROFILE } from './api'
+import { EMPLOYEE_PROFILE, employeeRoute } from './api'
 
 interface SessionRow {
   id: string
@@ -12,7 +12,9 @@ interface SessionRow {
 export async function openEmployeeChat(): Promise<void> {
   for (let attempt = 0; attempt < 30; attempt++) {
     try {
-      const res = await host.requestProfile<{ sessions?: SessionRow[] }>(EMPLOYEE_PROFILE, 'session.list', {
+      const route = await employeeRoute()
+
+      const res = await host.requestProfile<{ sessions?: SessionRow[] }>(route, 'session.list', {
         title: 'Bot Chat',
         include_hidden: true,
         limit: 1
@@ -26,6 +28,9 @@ export async function openEmployeeChat(): Promise<void> {
           forceResume: true,
           intent: 'main',
           profile: EMPLOYEE_PROFILE,
+          // Opening by name keeps a local gateway's open as it was; the app's
+          // remote gateway is reached only by its route.
+          ...(typeof route !== 'string' && route.mode === 'remote' ? { route } : {}),
           workspaceMode: 'bots'
         })
       }

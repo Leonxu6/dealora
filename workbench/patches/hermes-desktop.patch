@@ -1,3 +1,157 @@
+diff --git a/apps/desktop/electron-builder.config.cjs b/apps/desktop/electron-builder.config.cjs
+index 2c0c7850d5..5999d66252 100644
+--- a/apps/desktop/electron-builder.config.cjs
++++ b/apps/desktop/electron-builder.config.cjs
+@@ -105,7 +105,8 @@ module.exports = {
+     // Electron bootstrap reads package.productName before main.ts. Keep the
+     // shipped stable default, but isolate nonstable userData from first access.
+     // A stable-branded channel has no token and keeps stable's userData.
+-    ...((channelRequest && token) || appNamePascal !== artifactNamePascal ? { productName: displayName } : {}),
++    // Dealora: the light variant (the Dealora app) keeps its data under its own name.
++    ...((channelRequest && token) || appNamePascal !== artifactNamePascal || light ? { productName: displayName } : {}),
+     desktopName: appId
+   },
+   directories: {
+diff --git a/apps/desktop/electron/main.ts b/apps/desktop/electron/main.ts
+index 77d169366d..7811e0a9a1 100644
+--- a/apps/desktop/electron/main.ts
++++ b/apps/desktop/electron/main.ts
+@@ -1404,7 +1404,12 @@ const BOOT_FAKE_STEP_MS = (() => {
+   return Math.max(120, raw)
+ })()
+ 
+-const APP_NAME: string = IDENTITY_APP_NAME || process.env.HERMES_DESKTOP_APP_NAME || 'Hermes'
++// Dealora: the light variant is the Dealora app and goes by its own name.
++const APP_NAME: string =
++  IDENTITY_APP_NAME ||
++  process.env.HERMES_DESKTOP_APP_NAME ||
++  (PRODUCT_IDENTITY.light ? PRODUCT_IDENTITY.displayName : 'Hermes')
++
+ const HUD_WINDOW_TITLE = `${APP_NAME} HUD`
+ const TITLEBAR_HEIGHT = 34
+ const MACOS_TRAFFIC_LIGHTS_HEIGHT = 14
+@@ -6287,6 +6292,11 @@ function sendWindowStateChanged(nextIsFullscreen?: boolean, target = mainWindow)
+ 
+ function buildApplicationMenu() {
+   const template: MenuItemConstructorOptions[] = []
++  // Dealora: the Dealora app (the light variant) is one window onto one
++  // conversation. Its menus offer no updates, folders, extra windows, page
++  // reload or developer tools; from the keyboard ⌘R still reloads the page and
++  // ⌥⌘I still opens the tools.
++  const product = PRODUCT_IDENTITY.light
+ 
+   const checkForUpdatesItem = {
+     label: 'Check for Updates…',
+@@ -6298,7 +6308,7 @@ function buildApplicationMenu() {
+       label: APP_NAME,
+       submenu: [
+         { label: `About ${APP_NAME}`, click: () => showAboutPanelFresh() },
+-        checkForUpdatesItem,
++        ...(product ? [] : [checkForUpdatesItem]),
+         { type: 'separator' },
+         { role: 'services' },
+         { type: 'separator' },
+@@ -6314,15 +6324,19 @@ function buildApplicationMenu() {
+   template.push({
+     label: 'File',
+     submenu: [
+-      // No accelerator: ⌘⇧N is a rebindable renderer keybind (session.newWindow);
+-      // a menu accelerator would fight the rebind panel and (on macOS) be
+-      // swallowed before the renderer sees it. Here purely for discoverability.
+-      { click: () => createInstanceWindow(), label: 'New Window' },
+-      // Same no-accelerator rationale: ⌘O is the rebindable renderer keybind
+-      // (workspace.openFolder). Clicking runs the same open-folder-as-project
+-      // flow through the renderer.
+-      { click: () => sendOpenFolderRequested(), label: 'Open Folder…' },
+-      { type: 'separator' },
++      ...(product
++        ? []
++        : ([
++            // No accelerator: ⌘⇧N is a rebindable renderer keybind (session.newWindow);
++            // a menu accelerator would fight the rebind panel and (on macOS) be
++            // swallowed before the renderer sees it. Here purely for discoverability.
++            { click: () => createInstanceWindow(), label: 'New Window' },
++            // Same no-accelerator rationale: ⌘O is the rebindable renderer keybind
++            // (workspace.openFolder). Clicking runs the same open-folder-as-project
++            // flow through the renderer.
++            { click: () => sendOpenFolderRequested(), label: 'Open Folder…' },
++            { type: 'separator' }
++          ] satisfies MenuItemConstructorOptions[])),
+       IS_MAC
+         ? {
+             // NO accelerator: on macOS a registered ⌘W is consumed by the OS
+@@ -6376,14 +6390,18 @@ function buildApplicationMenu() {
+       // No accelerator: ⌘R is claimed in `installPreviewShortcut`, which works
+       // on every platform (this menu exists only on macOS). Declaring it here
+       // too would fire the item and the input hook for one keypress.
+-      { click: () => sendPreviewNavCommand('reload'), label: 'Reload' },
+-      { role: 'forceReload' },
+-      {
+-        label: 'Toggle Developer Tools',
+-        accelerator: process.platform === 'darwin' ? 'Alt+Cmd+I' : 'Ctrl+Shift+I',
+-        click: (_menuItem, browserWindow) => toggleDevTools(browserWindow || mainWindow)
+-      },
+-      { type: 'separator' },
++      ...(product
++        ? []
++        : ([
++            { click: () => sendPreviewNavCommand('reload'), label: 'Reload' },
++            { role: 'forceReload' },
++            {
++              label: 'Toggle Developer Tools',
++              accelerator: process.platform === 'darwin' ? 'Alt+Cmd+I' : 'Ctrl+Shift+I',
++              click: (_menuItem, browserWindow) => toggleDevTools(browserWindow || mainWindow)
++            },
++            { type: 'separator' }
++          ] satisfies MenuItemConstructorOptions[])),
+       {
+         label: 'Actual Size',
+         accelerator: 'CommandOrControl+0',
+@@ -6414,11 +6432,14 @@ function buildApplicationMenu() {
+     ]
+   })
+   template.push(windowMenuTemplate(IS_MAC))
+-  template.push({
+-    label: 'Help',
+-    role: 'help',
+-    submenu: [checkForUpdatesItem]
+-  })
++
++  if (!product) {
++    template.push({
++      label: 'Help',
++      role: 'help',
++      submenu: [checkForUpdatesItem]
++    })
++  }
+ 
+   return Menu.buildFromTemplate(template)
+ }
+@@ -17522,7 +17543,10 @@ function quitStopsBackendWork(): boolean {
+ // and the confirmation is on screen; the confirm button re-enters before-quit with
+ // the latch set and falls straight through to the teardown below.
+ function heldQuitForActiveWork(event: Electron.Event): boolean {
+-  if (SKIP_QUIT_CONFIRM || quitConfirmedWithActiveWork || isQuittingForHandoff) {
++  // Dealora: the Dealora app (the light variant) is only a window onto the
++  // employee's gateway. Quitting it stops none of her work, so there is nothing
++  // to confirm.
++  if (SKIP_QUIT_CONFIRM || quitConfirmedWithActiveWork || isQuittingForHandoff || PRODUCT_IDENTITY.light) {
+     return false
+   }
+ 
+diff --git a/apps/desktop/electron/product-identity.test.ts b/apps/desktop/electron/product-identity.test.ts
+index e568111501..7302ae32e0 100644
+--- a/apps/desktop/electron/product-identity.test.ts
++++ b/apps/desktop/electron/product-identity.test.ts
+@@ -120,7 +120,7 @@ test('nonstable runtime pins userData before the app name can change', async ():
+ test.each([
+   [undefined, 'Hermes', 'hermes', 'latest', 'canary'],
+   ['bundled', 'Hermes Agent', 'hermes', 'latest', 'canary'],
+-  ['light', 'Hermes Light', 'hermes-light', 'light', 'light-canary']
++  ['light', 'Dealora', 'hermes-light', 'light', 'light-canary']
+ ] as const)(
+   '%s separates stable, canary and independent commits',
+   async (
 diff --git a/apps/desktop/index.html b/apps/desktop/index.html
 index 45d2cd5afc..17deff609a 100644
 --- a/apps/desktop/index.html
@@ -12,18 +166,47 @@ index 45d2cd5afc..17deff609a 100644
        // Pre-paint the themed background before the app bundle loads. Without
        // this, the first frame (which is what `ready-to-show` waits for) is the
 diff --git a/apps/desktop/product-identity.cjs b/apps/desktop/product-identity.cjs
-index f4c072ed89..393d7092f8 100644
+index f4c072ed89..926a49e22d 100644
 --- a/apps/desktop/product-identity.cjs
 +++ b/apps/desktop/product-identity.cjs
-@@ -9,7 +9,7 @@
- 'use strict'
- 
+@@ -2,6 +2,9 @@
+ // value a variant owns. HERMES_DESKTOP_VARIANT=light builds "Hermes
+ // Light", the remote-only client; everything else is full "Hermes".
+ //
++// Dealora: the light variant is the Dealora app, a window onto the gateway
++// the employee runs on; it is named Dealora here and nowhere else.
++//
+ // Consumed at build time by electron-builder.config.cjs (packaging
+ // identity). electron/product-identity.ts is the typed runtime accessor.
+ // @ts-check
+@@ -11,9 +14,9 @@
  const variants = {
--  '': { display: 'Hermes', kebab: 'hermes', pascal: 'Hermes' },
-+  '': { display: 'Dealora', kebab: 'dealora', pascal: 'Dealora' },
+   '': { display: 'Hermes', kebab: 'hermes', pascal: 'Hermes' },
    light: {
-     display: 'Hermes Light',
-     kebab: 'hermes-light',
+-    display: 'Hermes Light',
+-    kebab: 'hermes-light',
+-    pascal: 'HermesLight'
++    display: 'Dealora',
++    kebab: 'dealora',
++    pascal: 'Dealora'
+   },
+   bundled: {
+     display: 'Hermes Agent',
+diff --git a/apps/desktop/scripts/write-build-stamp.mjs b/apps/desktop/scripts/write-build-stamp.mjs
+index 0fee380d18..7f21674a68 100644
+--- a/apps/desktop/scripts/write-build-stamp.mjs
++++ b/apps/desktop/scripts/write-build-stamp.mjs
+@@ -259,7 +259,9 @@ export function buildStampPayload(stamp, env = process.env, platform = process.p
+     bootstrap: 'self',
+     store: 'microsoft-store',
+     bundled: { win32: 'app-installer', darwin: 'electron-updater' }[platform] || 'external',
+-    light: platform === 'darwin' ? 'electron-updater' : 'external'
++    // Dealora: the light variant is the Dealora app, rebuilt from this fork. Its
++    // updates come from outside; the upstream light feed would replace it.
++    light: 'external'
+   }[variant]
+   if (!updateMechanism) throw new Error(`Unknown desktop variant: ${variant}`)
+   if (channelBuild && updateMechanism === 'external') throw new Error('Channel builds require a supported native update owner')
 diff --git a/apps/desktop/src/app/chat/composer/context-menu.tsx b/apps/desktop/src/app/chat/composer/context-menu.tsx
 index e9773b38e4..cf91f02567 100644
 --- a/apps/desktop/src/app/chat/composer/context-menu.tsx
@@ -381,8 +564,47 @@ index 0db32f91d2..7ae7fb48fc 100644
    return (
      <SidebarProvider
        className="h-full min-h-0 flex-col bg-background"
+diff --git a/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.test.tsx b/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.test.tsx
+index f97d117e5f..ad04a7eb0c 100644
+--- a/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.test.tsx
++++ b/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.test.tsx
+@@ -18,6 +18,7 @@ import {
+   setSessionOwnerHint
+ } from '@/store/session'
+ import { dropSessionState, publishSessionState } from '@/store/session-states'
++import { setProductShellForTest } from '@/store/windows'
+ import type * as WindowsStore from '@/store/windows'
+ import type { SessionInfo } from '@/types/hermes'
+ 
+@@ -656,6 +657,26 @@ describe('useDesktopIntegrations', () => {
+ 
+       expect(closeActiveTab).toHaveBeenCalledOnce()
+     })
++
++    // Dealora: the product shell has one conversation and no tabs. Closing its
++    // "tab" would swap the employee's conversation for a blank new one, so ⌘W
++    // and File › Close close the window instead, as on any Mac app.
++    it('closes the window, never the conversation, in the product shell', () => {
++      const close = vi.spyOn(window, 'close').mockImplementation(() => undefined)
++      setProductShellForTest(true)
++
++      try {
++        mountWithCloseIpc()
++
++        closeRequested?.()
++
++        expect(closeActiveTab).not.toHaveBeenCalled()
++        expect(close).toHaveBeenCalledOnce()
++      } finally {
++        setProductShellForTest(null)
++        close.mockRestore()
++      }
++    })
+   })
+ 
+   describe('stale-result suppression during profile switch', () => {
 diff --git a/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.ts b/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.ts
-index 6d744fe215..97c783737c 100644
+index 6d744fe215..e137b28bf9 100644
 --- a/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.ts
 +++ b/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.ts
 @@ -43,7 +43,7 @@ import { $botChatScopes, $sessionTiles, storedSessionIdForRuntimeId } from '@/st
@@ -424,6 +646,23 @@ index 6d744fe215..97c783737c 100644
        return
      }
  
+@@ -515,6 +521,16 @@ export function useDesktopIntegrations({
+   // path is the `view.closeTab` keybind (use-keybinds), sharing closeActiveTab.
+   useEffect(() => {
+     const unsubscribe = window.hermesDesktop?.onClosePreviewRequested?.(() => {
++      // Dealora: the product shell is one conversation with no tabs; closing its
++      // tab would swap the employee's conversation for a blank one. ⌘W and
++      // File › Close close the window instead, as on any Mac app: she keeps
++      // working, and the Dock icon brings her conversation back.
++      if (isProductShell()) {
++        window.close()
++
++        return
++      }
++
+       // A focused user terminal owns the chord as the shell's word erase: main
+       // claimed the keystroke (before-input-event), so re-deliver the ^W byte
+       // to the PTY instead of closing the pane and killing the shell (#65457).
 diff --git a/apps/desktop/src/app/contrib/layout-presets.ts b/apps/desktop/src/app/contrib/layout-presets.ts
 index f66c0faef2..cf2833f1d3 100644
 --- a/apps/desktop/src/app/contrib/layout-presets.ts
