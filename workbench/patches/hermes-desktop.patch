@@ -24,11 +24,114 @@ index f4c072ed89..393d7092f8 100644
    light: {
      display: 'Hermes Light',
      kebab: 'hermes-light',
+diff --git a/apps/desktop/src/app/chat/composer/controls.tsx b/apps/desktop/src/app/chat/composer/controls.tsx
+index 357b23c7cf..9650402b6b 100644
+--- a/apps/desktop/src/app/chat/composer/controls.tsx
++++ b/apps/desktop/src/app/chat/composer/controls.tsx
+@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
+ import { recordAction } from '@/store/desktop-metrics'
+ import { $hudMode, closeHud, resetHudLayout } from '@/store/hud'
+ import { $wakeWord, toggleWakeWord } from '@/store/wake-word'
++import { isProductShell } from '@/store/windows'
+ 
+ import { ACTIVE_ICON_BTN, GHOST_ICON_BTN, PRIMARY_ICON_BTN } from './control-classes'
+ import type { ConversationStatus } from './hooks/use-voice-conversation'
+@@ -99,7 +100,8 @@ export function ComposerControls({
+     return <ConversationPill {...conversation} disabled={disabled} />
+   }
+ 
+-  const showVoicePrimary = !busy && !hasComposerPayload
++  // No voice in the product shell: the primary button is always send/stop.
++  const showVoicePrimary = !isProductShell() && !busy && !hasComposerPayload
+   // Steer is just send: a payload keeps the Send affordance mid-turn (it answers
+   // a waiting card). Stop only when the composer is empty and a turn is running.
+   const showStop = busy && !hasComposerPayload
+diff --git a/apps/desktop/src/app/chat/composer/index.tsx b/apps/desktop/src/app/chat/composer/index.tsx
+index 0d8b897107..f5c5b5fb3c 100644
+--- a/apps/desktop/src/app/chat/composer/index.tsx
++++ b/apps/desktop/src/app/chat/composer/index.tsx
+@@ -41,6 +41,7 @@ import { $botChatSessionIds, $sessionStates, $sessionTiles, isBotChatSession } f
+ import { useForcedTextDirection } from '@/store/text-direction'
+ import { $threadScrolledUpBySession } from '@/store/thread-scroll'
+ import { $autoSpeakReplies } from '@/store/voice-prefs'
++import { isProductShell } from '@/store/windows'
+ import { useTheme } from '@/themes'
+ 
+ import { AttachmentList } from './attachments'
+@@ -243,6 +244,8 @@ export function ChatBar({
+   // Once the intro has ended the onboarding chat is a normal chat again.
+   const guidedChat = useSetupChatView()
+   const chatOnboardingSolo = useStore($chatOnboardingSolo)
++  // The product shell's composer is text, attachment and send/stop.
++  const productShell = isProductShell()
+   // The git row (branch / worktree / PR / review) is the coding instrument the
+   // guide already hides; Simple mode hides it for the same reason, everywhere.
+   const showsAdvancedChrome = useStore($showsAdvancedChrome)
+@@ -1173,8 +1176,8 @@ export function ChatBar({
+       disabled={controlsDisabled(disabled, backendTransition)}
+       foldVoice={foldVoice}
+       hasComposerPayload={hasComposerPayload}
+-      hideModelPill={guidedChat}
+-      minimal={minimal || chatOnboardingSolo}
++      hideModelPill={guidedChat || productShell}
++      minimal={minimal || chatOnboardingSolo || productShell}
+       onDictate={dictate}
+       onQueue={() => {
+         // Queueing clears the draft too, so the list over it closes with it.
+diff --git a/apps/desktop/src/app/chat/index.tsx b/apps/desktop/src/app/chat/index.tsx
+index 564656a05e..e8340c9dba 100644
+--- a/apps/desktop/src/app/chat/index.tsx
++++ b/apps/desktop/src/app/chat/index.tsx
+@@ -53,7 +53,7 @@ import {
+ import { $focusedStoredSessionId } from '@/store/session-focus'
+ import { $sessionStates, sessionTileDelegate } from '@/store/session-states'
+ import { $transcriptTailBySessionId, transcriptTailState } from '@/store/transcript-tail'
+-import { isAuxiliaryWindow, isMainWindow } from '@/store/windows'
++import { isAuxiliaryWindow, isMainWindow, isProductShell } from '@/store/windows'
+ 
+ import { primaryRouteSelectedSessionId, routeSessionId } from '../routes'
+ import { titlebarHeaderBaseClass, titlebarHeaderShadowClass, titlebarHeaderTitleClass } from '../shell/titlebar'
+@@ -170,7 +170,8 @@ function ChatHeader({
+   // Secondary windows (new-session scratch, subagent watch, cmd-click pop-out)
+   // are compact side panels — they drop the session-actions header + border
+   // entirely. A brand-new draft has nothing to pin/delete/rename either.
+-  if (isAuxiliaryWindow() || (!selectedSessionId && !activeSessionId && !isRoutedSessionView)) {
++  // The product shell has one conversation and no session actions to offer.
++  if (isAuxiliaryWindow() || isProductShell() || (!selectedSessionId && !activeSessionId && !isRoutedSessionView)) {
+     return null
+   }
+ 
+@@ -666,7 +667,7 @@ const ChatViewContent = memo(function ChatViewContent({
+   // turns it off everywhere else.
+   const showIntro = shouldShowIntro({
+     activeSessionId,
+-    auxiliaryWindow: isAuxiliaryWindow(),
++    auxiliaryWindow: isAuxiliaryWindow() || isProductShell(),
+     enabled: introSplash,
+     freshDraftReady,
+     messagesEmpty,
 diff --git a/apps/desktop/src/app/contrib/controller.tsx b/apps/desktop/src/app/contrib/controller.tsx
-index 0db32f91d2..5bbab8adf1 100644
+index 0db32f91d2..660b155d2a 100644
 --- a/apps/desktop/src/app/contrib/controller.tsx
 +++ b/apps/desktop/src/app/contrib/controller.tsx
-@@ -120,7 +120,7 @@ import { $workspaceIsPage, WORKSPACE_PAGE_HEADER_AREA } from '../routes'
+@@ -95,7 +95,7 @@ import { watchSessionPins } from '@/store/session-pin-sync'
+ import { $botChatScopes } from '@/store/session-states'
+ import { watchUnreadWriteGuard } from '@/store/session-unread-remote'
+ import { $statusbarVisible } from '@/store/statusbar-prefs'
+-import { isBrowserWindow, isHudWindow } from '@/store/windows'
++import { isBrowserWindow, isHudWindow, isProductShell } from '@/store/windows'
+ 
+ import { BrowserPopoutShell } from '../chat/browser-popout-shell'
+ import type { SessionDragPayload } from '../chat/composer/inline-refs'
+@@ -114,13 +114,15 @@ import {
+ import { AppContextMenu } from '../context-menu/app-context-menu'
+ import { usePresenceRoute } from '../hooks/use-presence-route'
+ import { HudShell } from '../hud/hud-shell'
++import { useDeveloperViewToggle } from '../product/developer-view'
++import { ProductShell } from '../product/product-shell'
+ import { $terminalTakeover, setTerminalTakeover } from '../right-sidebar/store'
+ import { terminalPaletteToggle } from '../right-sidebar/terminal/reveal-focus'
+ import { $workspaceIsPage, WORKSPACE_PAGE_HEADER_AREA } from '../routes'
  import { Butterbar } from '../shell/butterbar'
  import { TermsButterbar } from '../shell/terms-butterbar'
  
@@ -37,7 +140,7 @@ index 0db32f91d2..5bbab8adf1 100644
  import { bindLayoutSides } from './layout-sides'
  import { FilesPane, LogsPane, ReviewPaneContent } from './panes'
  import { PluginPreviewConsentDialog } from './plugin-preview-consent-dialog'
-@@ -446,7 +446,7 @@ registry.registerMany([
+@@ -446,7 +448,7 @@ registry.registerMany([
  
  registerLayoutPresets()
  
@@ -46,6 +149,67 @@ index 0db32f91d2..5bbab8adf1 100644
  
  // Bundled plugins load AFTER core, so a same-id contribution from a plugin
  // deliberately overrides the core default (last writer wins). Third-party
+@@ -787,6 +789,7 @@ export function ContribController() {
+   const statusbarVisible = useStore($statusbarVisible)
+ 
+   usePresenceRoute()
++  useDeveloperViewToggle()
+ 
+   // HUD mode is the SAME app with its frame removed: the wiring (gateway,
+   // sessions, streams, submit) mounts identically, and only the shell around
+@@ -811,6 +814,16 @@ export function ContribController() {
+     )
+   }
+ 
++  // The Dealora product shell: same wiring, the employee's workbench instead
++  // of the pane tree. No app context menu — its entries are developer tools.
++  if (isProductShell()) {
++    return (
++      <ContribWiring>
++        <ProductShell />
++      </ContribWiring>
++    )
++  }
++
+   return (
+     <SidebarProvider
+       className="h-full min-h-0 flex-col bg-background"
+diff --git a/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.ts b/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.ts
+index 6d744fe215..7390f2608e 100644
+--- a/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.ts
++++ b/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.ts
+@@ -43,7 +43,7 @@ import { $botChatScopes, $sessionTiles, storedSessionIdForRuntimeId } from '@/st
+ import { onSessionsChanged } from '@/store/session-sync'
+ import { requestSkillInstallFromDeepLink } from '@/store/skill-deeplink-install'
+ import { openUpdatesWindow, startUpdatePoller, stopUpdatePoller } from '@/store/updates'
+-import { isBrowserWindow, isHudWindow, isPeerInstanceWindow, isSecondaryWindow } from '@/store/windows'
++import { isBrowserWindow, isHudWindow, isPeerInstanceWindow, isProductShell, isSecondaryWindow } from '@/store/windows'
+ import type { SessionInfo } from '@/types/hermes'
+ 
+ import { requestComposerFocus, requestComposerInsert } from '../../chat/composer/focus'
+@@ -95,7 +95,11 @@ export function useDesktopIntegrations({
+   // statusbar version pill and the update toasts. Also honors the main
+   // process's "open updates" menu request.
+   useEffect(() => {
+-    startUpdatePoller()
++    // The product shell never talks about Hermes versions or updates.
++    if (!isProductShell()) {
++      startUpdatePoller()
++    }
++
+     // Background MCP health: HTTP/SSE servers only (never spawns stdio),
+     // notifies on transitions into needs-auth/error with a Sign in action.
+     startMcpHealthChecker()
+@@ -134,7 +138,8 @@ export function useDesktopIntegrations({
+     // remembered-route/remembered-session restore, which lands it back on the
+     // very session Window 1 has open (#74948). Connections' source
+     // restoration already skips peers for the same reason.
+-    if (!profileReady || isHudWindow() || isBrowserWindow() || isPeerInstanceWindow()) {
++    // The product shell always lands on the employee's one conversation.
++    if (!profileReady || isHudWindow() || isBrowserWindow() || isPeerInstanceWindow() || isProductShell()) {
+       return
+     }
+ 
 diff --git a/apps/desktop/src/app/contrib/layout-presets.ts b/apps/desktop/src/app/contrib/layout-presets.ts
 index f66c0faef2..cf2833f1d3 100644
 --- a/apps/desktop/src/app/contrib/layout-presets.ts
@@ -75,6 +239,137 @@ index f66c0faef2..cf2833f1d3 100644
      { id: 'sidebar-left', title: 'Sidebar left', order: 0, tree: BASIC_TREE, resting: BASIC_RESTING, tier: 'simple' },
      {
        id: 'sidebar-right',
+diff --git a/apps/desktop/src/app/contrib/wiring.tsx b/apps/desktop/src/app/contrib/wiring.tsx
+index be5d0e1207..7e2edea5b4 100644
+--- a/apps/desktop/src/app/contrib/wiring.tsx
++++ b/apps/desktop/src/app/contrib/wiring.tsx
+@@ -94,7 +94,7 @@ import { reportPendingUpdateRun } from '@/store/shared-metrics'
+ import { $archivedSessions } from '@/store/sidebar-archive'
+ import { $titlebarAppActionsSide, titlebarAppActionsClusterCounts } from '@/store/titlebar-app-actions'
+ import { armWakeWord, stopClientCapture } from '@/store/wake-word'
+-import { isAuxiliaryWindow, isBrowserWindow, isHudWindow, isMainWindow } from '@/store/windows'
++import { isAuxiliaryWindow, isBrowserWindow, isHudWindow, isMainWindow, isProductShell } from '@/store/windows'
+ import { useSkinCommand } from '@/themes/use-skin-command'
+ import type { SessionInfo } from '@/types/hermes'
+ 
+@@ -1263,7 +1263,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
+         {/* HUD and the popped-out Browser have no titlebar to hang these off —
+             the clusters are `fixed`, so without this they'd float over the
+             surface as orphaned buttons. */}
+-        {!isHudWindow() && !isBrowserWindow() && (
++        {!isHudWindow() && !isBrowserWindow() && !isProductShell() && (
+           <TitlebarControls
+             leftTools={leftTitlebarTools}
+             onOpenSettings={() => navigate(SETTINGS_ROUTE)}
+@@ -1281,8 +1281,8 @@ export function ContribWiring({ children }: { children: ReactNode }) {
+ 
+       {/* The full real overlay set (mirrors DesktopController's `overlays`). */}
+       <RemoteDisplayBanner />
+-      {!isAuxiliaryWindow() && <DesktopInstallOverlay />}
+-      {!isAuxiliaryWindow() && (
++      {!isAuxiliaryWindow() && !isProductShell() && <DesktopInstallOverlay />}
++      {!isAuxiliaryWindow() && !isProductShell() && (
+         <DesktopOnboardingOverlay
+           enabled={gatewayState === 'open'}
+           onCompleted={() => {
+@@ -1294,8 +1294,8 @@ export function ContribWiring({ children }: { children: ReactNode }) {
+           requestGateway={requestGateway}
+         />
+       )}
+-      {!isAuxiliaryWindow() && <OnboardingEnd />}
+-      {!isAuxiliaryWindow() && (
++      {!isAuxiliaryWindow() && !isProductShell() && <OnboardingEnd />}
++      {!isAuxiliaryWindow() && !isProductShell() && (
+         <SharedMetricsConsentDialog
+           enabled={gatewayState === 'open'}
+           profile={activeGatewayProfile}
+@@ -1304,32 +1304,42 @@ export function ContribWiring({ children }: { children: ReactNode }) {
+       {/* One host for every free-tier sign-in entry point (Settings › Billing,
+           the statusbar chip, the first-launch intro). It owns the flow; the
+           entry points only record the intent. */}
+-      {!isAuxiliaryWindow() && <FreeTierSignInDialog onSelectModel={selectModel} />}
+-      <ModelPickerOverlay
+-        gateway={gateway || undefined}
+-        onSelect={selectModel}
+-        ownerConnectionId={activeConnectionId || undefined}
+-        profile={activeGatewayProfile}
+-        requestGateway={requestGateway}
+-      />
+-      <SessionPickerOverlay onResume={sessionId => openSessionFromPicker(sessionId, navigate)} />
+-      <ModelVisibilityOverlay
+-        gateway={gateway || undefined}
+-        onOpenProviders={openProviderSettings}
+-        ownerConnectionId={activeConnectionId || undefined}
+-        profile={activeGatewayProfile}
+-      />
+-      <UpdatesOverlay />
++      {!isAuxiliaryWindow() && !isProductShell() && <FreeTierSignInDialog onSelectModel={selectModel} />}
++      {/* Developer overlays (here and below the boot overlays): never mounted in
++          the product shell. */}
++      {!isProductShell() && (
++        <>
++          <ModelPickerOverlay
++            gateway={gateway || undefined}
++            onSelect={selectModel}
++            ownerConnectionId={activeConnectionId || undefined}
++            profile={activeGatewayProfile}
++            requestGateway={requestGateway}
++          />
++          <SessionPickerOverlay onResume={sessionId => openSessionFromPicker(sessionId, navigate)} />
++          <ModelVisibilityOverlay
++            gateway={gateway || undefined}
++            onOpenProviders={openProviderSettings}
++            ownerConnectionId={activeConnectionId || undefined}
++            profile={activeGatewayProfile}
++          />
++          <UpdatesOverlay />
++        </>
++      )}
+       <GatewayConnectingOverlay />
+       <StartupOverlay />
+-      <UpdateHoldOverlay />
+-      <CommandPalette />
+-      <PluginInstallModal />
+-      <PetGenerateOverlay />
+-      <SessionSwitcher />
+-      <FileActionDialogs />
+-      <McpInstallDeepLinkDialog />
+-      <RemoteFolderPicker />
++      {!isProductShell() && (
++        <>
++          <UpdateHoldOverlay />
++          <CommandPalette />
++          <PluginInstallModal />
++          <PetGenerateOverlay />
++          <SessionSwitcher />
++          <FileActionDialogs />
++          <McpInstallDeepLinkDialog />
++          <RemoteFolderPicker />
++        </>
++      )}
+       <FindBar />
+ 
+       {settingsOpen && (
+@@ -1422,16 +1432,16 @@ export function ContribWiring({ children }: { children: ReactNode }) {
+ 
+       {/* Petdex floating mascot — renders nothing unless installed + enabled.
+           Never in the HUD: that window is the chat bar and nothing else. */}
+-      {!isHudWindow() && !isBrowserWindow() && <FloatingPet />}
++      {!isHudWindow() && !isBrowserWindow() && !isProductShell() && <FloatingPet />}
+ 
+       {/* In-app tips. Renders nothing until the app is quiet and has something
+           to point at, and nothing at all once they're off or all retired. The
+           HUD and browser windows have none of the surfaces a tip talks about. */}
+-      {!isHudWindow() && !isBrowserWindow() && <TipHost />}
++      {!isHudWindow() && !isBrowserWindow() && !isProductShell() && <TipHost />}
+ 
+       {/* Single persistent xterm host chasing the terminal pane's slot rect.
+           The HUD has no terminal pane, so it has nothing to chase. */}
+-      {!isHudWindow() && !isBrowserWindow() && (
++      {!isHudWindow() && !isBrowserWindow() && !isProductShell() && (
+         <PersistentTerminal onAddSelectionToChat={composer.addTerminalSelectionAttachment} />
+       )}
+     </ContribWiringContext.Provider>
 diff --git a/apps/desktop/src/components/chat/intro.tsx b/apps/desktop/src/components/chat/intro.tsx
 index 75efbfd7e0..006d202cc5 100644
 --- a/apps/desktop/src/components/chat/intro.tsx
@@ -88,6 +383,39 @@ index 75efbfd7e0..006d202cc5 100644
  
  function resolveCopy(personality?: string, seed?: number): IntroCopy {
    const personalityKey = normalizeKey(personality)
+diff --git a/apps/desktop/src/i18n/profile-provider.tsx b/apps/desktop/src/i18n/profile-provider.tsx
+index 21fbc0fa27..2f4efdf223 100644
+--- a/apps/desktop/src/i18n/profile-provider.tsx
++++ b/apps/desktop/src/i18n/profile-provider.tsx
+@@ -4,9 +4,11 @@ import { type ReactNode, useEffect } from 'react'
+ import { $gateway } from '@/store/gateway'
+ import { $activeGatewayProfile } from '@/store/profile'
+ import { $connection, $gatewayState } from '@/store/session'
++import { isProductShell } from '@/store/windows'
+ 
+ import { syncBackendLocalePacks } from './backend-packs'
+ import { I18nProvider } from './context'
++import { productLocale } from './product-locale'
+ import { unregisterAppLocaleSource } from './registry'
+ import { $requestedLocale } from './runtime'
+ 
+@@ -27,6 +29,16 @@ export function ProfileI18nProvider({ children }: { children: ReactNode }) {
+ 
+   useBackendLocalePacks(scopeKey)
+ 
++  // The product shell's language is a product setting (the boss's choice), not
++  // the launch profile's `display.language`: no config read, no config write.
++  if (isProductShell()) {
++    return (
++      <I18nProvider configClient={null} initialLocale={productLocale()} scopeKey="product">
++        {children}
++      </I18nProvider>
++    )
++  }
++
+   return <I18nProvider scopeKey={scopeKey}>{children}</I18nProvider>
+ }
+ 
 diff --git a/apps/desktop/src/lib/boot-failure.ts b/apps/desktop/src/lib/boot-failure.ts
 index b5952ac168..75e86fb46f 100644
 --- a/apps/desktop/src/lib/boot-failure.ts
@@ -101,6 +429,70 @@ index b5952ac168..75e86fb46f 100644
    wordmark.setAttribute('aria-hidden', 'true')
    Object.assign(wordmark.style, {
      color: palette?.accent ?? 'currentColor',
+diff --git a/apps/desktop/src/store/browser-tab-title.ts b/apps/desktop/src/store/browser-tab-title.ts
+index 03f44ced80..6824d28753 100644
+--- a/apps/desktop/src/store/browser-tab-title.ts
++++ b/apps/desktop/src/store/browser-tab-title.ts
+@@ -27,8 +27,10 @@ import { $sessions, sessionMatchesStoredId } from './session'
+ import { $unreadSessionCount } from './session-dot-state'
+ import { $focusedStoredSessionId } from './session-focus'
+ import { $attentionSessionIds, $sessionTiles, $workingSessionIds } from './session-states'
++import { isProductShell } from './windows'
+ 
+ const APP_NAME = 'Hermes'
++const PRODUCT_NAME = 'Dealora'
+ 
+ export interface BrowserTabStatus {
+   /** The focused session's name, or empty when it has none yet. */
+@@ -42,6 +44,12 @@ export interface BrowserTabStatus {
+ }
+ 
+ export function browserTabTitle({ caption, needsInput, unread, working }: BrowserTabStatus): string {
++  // The product shell is one employee and one conversation: nothing to
++  // disambiguate, and session counts or marks would only be noise.
++  if (isProductShell()) {
++    return PRODUCT_NAME
++  }
++
+   // A blocking prompt is the only state that needs the user, so it speaks over
+   // a running turn rather than beside it.
+   const mark = needsInput ? '⚠' : working ? '●' : ''
+diff --git a/apps/desktop/src/store/interface-mode.ts b/apps/desktop/src/store/interface-mode.ts
+index b0a164b40c..7403d54151 100644
+--- a/apps/desktop/src/store/interface-mode.ts
++++ b/apps/desktop/src/store/interface-mode.ts
+@@ -4,7 +4,7 @@ import { createLayoutPersistence } from '@/lib/layout-persistence'
+ import { type Codec, persistentAtom } from '@/lib/persisted'
+ import type { SidebarRowMeta } from '@/store/layout'
+ import type { ToolViewMode } from '@/store/tool-view'
+-import { isBrowserWindow, isHudWindow, isSecondaryWindow } from '@/store/windows'
++import { isBrowserWindow, isHudWindow, isProductShell, isSecondaryWindow } from '@/store/windows'
+ 
+ // Interface mode: does this window show the machinery, or just the
+ // conversation? Two answers. ADVANCED is the app as it has always been — every
+@@ -50,15 +50,16 @@ const modeCodec: Codec<InterfaceMode> = {
+   encode: mode => (mode === DEFAULT_INTERFACE_MODE ? null : mode)
+ }
+ 
+-export const $interfaceMode = persistentAtom<InterfaceMode>(
+-  INTERFACE_MODE_STORAGE_KEY,
+-  DEFAULT_INTERFACE_MODE,
+-  modeCodec
+-)
++// The product shell is chat-first by definition: it resolves as Simple from a
++// plain in-memory atom, so the developer view's own stored mode is never
++// read or overwritten from there.
++export const $interfaceMode: WritableAtom<InterfaceMode> = isProductShell()
++  ? atom<InterfaceMode>('simple')
++  : persistentAtom<InterfaceMode>(INTERFACE_MODE_STORAGE_KEY, DEFAULT_INTERFACE_MODE, modeCodec)
+ 
+ export const modeLayout = createLayoutPersistence(
+   $interfaceMode.get(),
+-  !isSecondaryWindow() && !isBrowserWindow() && !isHudWindow()
++  !isSecondaryWindow() && !isBrowserWindow() && !isHudWindow() && !isProductShell()
+ )
+ 
+ export function setInterfaceMode(mode: InterfaceMode) {
 diff --git a/apps/desktop/src/store/layout.ts b/apps/desktop/src/store/layout.ts
 index 22e10e9c09..d169e08f0e 100644
 --- a/apps/desktop/src/store/layout.ts
@@ -132,3 +524,79 @@ index 22e10e9c09..d169e08f0e 100644
  )
  
  export const $fileBrowserOpen = modeBound('fileBrowserOpen', $fileBrowserOpenPref, open =>
+diff --git a/apps/desktop/src/store/windows.ts b/apps/desktop/src/store/windows.ts
+index d971c9c3c6..4525a896cb 100644
+--- a/apps/desktop/src/store/windows.ts
++++ b/apps/desktop/src/store/windows.ts
+@@ -125,9 +125,69 @@ export function isPeerInstanceWindow(search = typeof window === 'undefined' ? ''
+   }
+ }
+ 
++// The Dealora product shell: the SAME app with the developer chrome left out —
++// one employee, one conversation, her work beside it. Like HUD mode, the wiring
++// (gateway, sessions, streams, submit) mounts identically and only the shell
++// around the chat surface differs. It is the default for the primary window;
++// the developer view (the stock shell) is a hidden per-browser toggle. Every
++// gated edit in the stock files reads this one function.
++const DEVELOPER_VIEW_STORAGE_KEY = 'dealora.developerView'
++
++let productShellCache: boolean | null = null
++let productShellTestOverride: boolean | null = null
++
++export function isProductShell(): boolean {
++  // Unit tests exercise the stock shell unless one opts in explicitly.
++  if (import.meta.env.MODE === 'test') {
++    return productShellTestOverride ?? false
++  }
++
++  if (productShellCache !== null) {
++    return productShellCache
++  }
++
++  let result = false
++
++  try {
++    const params = new URLSearchParams(window.location.search)
++    const specialized = params.has('win') || params.get('watch') === '1' || params.get('peer') === '1'
++
++    result = !specialized && window.localStorage.getItem(DEVELOPER_VIEW_STORAGE_KEY) !== '1'
++  } catch {
++    result = false
++  }
++
++  productShellCache = result
++
++  return result
++}
++
++/** Tests only: force the product shell on or off (null restores the default). */
++export function setProductShellForTest(value: boolean | null) {
++  productShellTestOverride = value
++}
++
++/** Flip between the product shell and the developer view, then reload: the
++ *  shell is chosen once per window load, never swapped under a live tree. */
++export function toggleDeveloperView() {
++  try {
++    if (window.localStorage.getItem(DEVELOPER_VIEW_STORAGE_KEY) === '1') {
++      window.localStorage.removeItem(DEVELOPER_VIEW_STORAGE_KEY)
++    } else {
++      window.localStorage.setItem(DEVELOPER_VIEW_STORAGE_KEY, '1')
++    }
++  } catch {
++    return
++  }
++
++  window.location.reload()
++}
++
+ // The one window that runs the first-run intro and holds the boot overlay for it: not an auxiliary
+-// renderer, not a full peer (⌘⇧N) and not a subagent watcher.
+-export const isMainWindow = (): boolean => !isAuxiliaryWindow() && !isPeerInstanceWindow() && !isWatchWindow()
++// renderer, not a full peer (⌘⇧N), not a subagent watcher, and not the product shell (which has
++// no Hermes onboarding at all).
++export const isMainWindow = (): boolean =>
++  !isAuxiliaryWindow() && !isPeerInstanceWindow() && !isWatchWindow() && !isProductShell()
+ 
+ // Set by Electron only for an explicit "Open profile in new window". An
+ // ordinary ⌘⇧N peer also carries profile/connectionId (its boot seed) but not
