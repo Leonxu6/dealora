@@ -1,0 +1,82 @@
+diff --git a/apps/desktop/src/app/contrib/controller.tsx b/apps/desktop/src/app/contrib/controller.tsx
+index 0db32f91d2..5bbab8adf1 100644
+--- a/apps/desktop/src/app/contrib/controller.tsx
++++ b/apps/desktop/src/app/contrib/controller.tsx
+@@ -120,7 +120,7 @@ import { $workspaceIsPage, WORKSPACE_PAGE_HEADER_AREA } from '../routes'
+ import { Butterbar } from '../shell/butterbar'
+ import { TermsButterbar } from '../shell/terms-butterbar'
+ 
+-import { BASIC_TREE, DEFAULT_TREE, registerLayoutPresets } from './layout-presets'
++import { DEALORA_TREE, registerLayoutPresets } from './layout-presets'
+ import { bindLayoutSides } from './layout-sides'
+ import { FilesPane, LogsPane, ReviewPaneContent } from './panes'
+ import { PluginPreviewConsentDialog } from './plugin-preview-consent-dialog'
+@@ -446,7 +446,7 @@ registry.registerMany([
+ 
+ registerLayoutPresets()
+ 
+-declareDefaultTree(DEFAULT_TREE, BASIC_TREE)
++declareDefaultTree(DEALORA_TREE, DEALORA_TREE)
+ 
+ // Bundled plugins load AFTER core, so a same-id contribution from a plugin
+ // deliberately overrides the core default (last writer wins). Third-party
+diff --git a/apps/desktop/src/app/contrib/layout-presets.ts b/apps/desktop/src/app/contrib/layout-presets.ts
+index f66c0faef2..cf2833f1d3 100644
+--- a/apps/desktop/src/app/contrib/layout-presets.ts
++++ b/apps/desktop/src/app/contrib/layout-presets.ts
+@@ -38,6 +38,16 @@ export const DEFAULT_TREE = split(
+   'spl-root'
+ )
+ 
++// Dealora: one employee's workbench. The employee's own conversation fills the main
++// column and the workbench (tasks, prospects, mail, context) sits beside it. No session
++// list: the employee's Bot Chat opens by itself. Tooling panes are not part of it.
++export const DEALORA_TREE = split(
++  'row',
++  [group(['workspace'], { id: 'grp-main' }), group(['dealora:workbench'], { id: 'grp-dealora' })],
++  [2.6, 1],
++  'spl-root'
++)
++
+ // Focus is one column of attention: files and review are tabs BEHIND the chat,
+ // the terminal a collapsed rail under it — opening the terminal must never
+ // cover the conversation, which a terminal tab did.
+@@ -100,6 +110,7 @@ export function registerLayoutPresets() {
+   // Simple is always the Basic arrangement; its one choice is which side the
+   // sidebar sits. The decks are Advanced — arranging tooling is the point.
+   return registerBundledPresets([
++    { id: 'dealora', title: 'Dealora', order: -1, tree: DEALORA_TREE, tier: 'simple' },
+     { id: 'sidebar-left', title: 'Sidebar left', order: 0, tree: BASIC_TREE, resting: BASIC_RESTING, tier: 'simple' },
+     {
+       id: 'sidebar-right',
+diff --git a/apps/desktop/src/store/layout.ts b/apps/desktop/src/store/layout.ts
+index 22e10e9c09..d169e08f0e 100644
+--- a/apps/desktop/src/store/layout.ts
++++ b/apps/desktop/src/store/layout.ts
+@@ -83,12 +83,14 @@ export const FILES_PANE_ID = 'files'
+  *  path on disk, a live URL, or an id into the in-memory artifact registry. */
+ export type RightRailTabId = `artifact:${string}` | `file:${string}` | `url:${string}`
+ 
+-ensurePaneRegistered(CHAT_SIDEBAR_PANE_ID, { open: true })
+-ensurePaneRegistered(FILE_BROWSER_PANE_ID, { open: false })
++// Dealora: no session list by default (the employee's own chat opens by itself); the right
++// side holds the workbench, so it starts open.
++ensurePaneRegistered(CHAT_SIDEBAR_PANE_ID, { open: false })
++ensurePaneRegistered(FILE_BROWSER_PANE_ID, { open: true })
+ 
+ export const $sidebarOpen: ReadableAtom<boolean> = computed(
+   $paneStates,
+-  states => states[CHAT_SIDEBAR_PANE_ID]?.open ?? true
++  states => states[CHAT_SIDEBAR_PANE_ID]?.open ?? false
+ )
+ 
+ // The file tree's own toggle (⌘J), which doubles as the RIGHT side's collapse.
+@@ -96,7 +98,7 @@ export const $sidebarOpen: ReadableAtom<boolean> = computed(
+ // it for the session.
+ const $fileBrowserOpenPref: ReadableAtom<boolean> = computed(
+   $paneStates,
+-  states => states[FILE_BROWSER_PANE_ID]?.open ?? false
++  states => states[FILE_BROWSER_PANE_ID]?.open ?? true
+ )
+ 
+ export const $fileBrowserOpen = modeBound('fileBrowserOpen', $fileBrowserOpenPref, open =>
