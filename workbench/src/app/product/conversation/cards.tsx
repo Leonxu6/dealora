@@ -9,12 +9,13 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-import { useDecision, useReport } from '../api'
+import { useDecision, useJobCard, useReport } from '../api'
 import { Formatted } from '../detail/parts'
 import { openDetail } from '../detail/store'
-import { isPast, when } from '../format'
+import { isPast, since, span, when } from '../format'
+import { jobReason, jobState, jobTitle } from '../labels'
 import { fill, label, useProductText } from '../messages'
-import { META_CLASS, useNow } from '../parts'
+import { JobMark, META_CLASS, useNow } from '../parts'
 
 function Card({ children, tone }: { children: ReactNode; tone?: 'ask' }) {
   return (
@@ -157,6 +158,54 @@ function DecisionCard({ id }: { id: number }) {
   )
 }
 
+/** A piece of work she handed out, at the place in the conversation where she did: what it is,
+ *  what it is doing now, how long it has run or took. A click opens the whole job beside the conversation. */
+function JobCard({ id }: { id: string }) {
+  const text = useProductText()
+  const now = useNow(10_000)
+  const { data: job, isError } = useJobCard(id)
+
+  if (isError) {
+    return <Gone />
+  }
+
+  if (!job) {
+    return null
+  }
+
+  const state = jobState(job)
+
+  const meta =
+    state === 'running'
+      ? fill(text.tasks.elapsed, { time: since(text, job.created_at, now) })
+      : state === 'done'
+        ? [text.jobStatus.done, job.duration_ms ? fill(text.tasks.took, { time: span(text, job.duration_ms) }) : '']
+            .filter(Boolean)
+            .join(' · ')
+        : [text.jobStatus.incomplete, jobReason(text, job)].filter(Boolean).join(' · ')
+
+  return (
+    <button
+      className="my-1.5 flex w-full min-w-0 cursor-pointer items-start gap-2 rounded-lg border border-(--ui-stroke-secondary) px-3 py-2 text-left transition-colors hover:bg-(--chrome-action-hover) hover:transition-none"
+      onClick={() => openDetail({ kind: 'job', id: job.id })}
+      type="button"
+    >
+      <JobMark job={job} />
+      <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium text-(--ui-text-primary)">
+            {jobTitle(text, job)}
+          </span>
+          <span className={cn('shrink-0 tabular-nums', META_CLASS)}>{meta}</span>
+        </span>
+        {state === 'running' && job.doing?.purpose ? (
+          <span className="mt-0.5 block truncate text-xs text-(--ui-text-tertiary)">{job.doing.purpose}</span>
+        ) : null}
+      </span>
+    </button>
+  )
+}
+
 interface DirectiveProps {
   attrs: Record<string, string | undefined>
 }
@@ -173,4 +222,10 @@ export function DecisionDirective({ attrs }: DirectiveProps) {
   const id = numbered(attrs)
 
   return Number.isFinite(id) ? <DecisionCard id={id} /> : null
+}
+
+export function JobDirective({ attrs }: DirectiveProps) {
+  const id = attrs.id || attrs.task || ''
+
+  return id ? <JobCard id={id} /> : null
 }

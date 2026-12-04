@@ -4,6 +4,7 @@ import type { ProductText } from './zh-hant'
 
 export const en: ProductText = {
   employee: {
+    unseen: '{n} new since you last looked',
     section: 'Team',
     role: 'Business development',
     working: 'Working',
@@ -56,6 +57,26 @@ export const en: ProductText = {
     resolved: 'Decided',
     expired: 'Handled the way Dora said she would',
     sent: 'Sent to Dora'
+  },
+  event: {
+    reply: 'Customer reply',
+    followUp: 'Follow-up due',
+    workDone: 'Work finished',
+    blocked: 'Work held up',
+    dailyReview: 'Daily review',
+    boss: 'Your instruction',
+    routine: 'Routine check'
+  },
+  conversation: {
+    failed: 'Dora could not finish this one. Say it again, or try a little later.',
+    sinceLastVisit: 'Since you last looked'
+  },
+  steps: {
+    count: '{n} steps',
+    nth: 'Step {n}',
+    joiner: '; ',
+    failed: 'did not succeed',
+    failedCount: '{n} did not succeed'
   },
   report: {
     kind: { notice: 'Update', completion: 'Work finished', daily: 'Daily report', weekly: 'Weekly report' },

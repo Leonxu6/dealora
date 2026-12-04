@@ -206,6 +206,18 @@ export const useJob = (id: string) =>
     refetchInterval: query => (query.state.data?.job.status === 'running' ? 3_000 : 30_000)
   })
 
+/** A job as its card in the conversation shows it: refreshed while it runs, settled once it ends. */
+export const useJobCard = (id: string) =>
+  useQuery({
+    enabled: Boolean(id),
+    queryKey: key('job-card', id),
+    queryFn: () => call<{ job: JobSummary }>('job_card', { id }).then(r => r.job),
+    // Follow it while it runs; a job that has ended, or that cannot be found, is not asked about again.
+    refetchInterval: query =>
+      query.state.status === 'error' || (query.state.data && query.state.data.status !== 'running') ? false : 4_000,
+    retry: false
+  })
+
 export const useReport = (id: number) =>
   useQuery({
     queryKey: key('report', id),

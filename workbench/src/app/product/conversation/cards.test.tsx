@@ -10,12 +10,13 @@ import type { Decision, JobSummary, Report } from '../api'
 import { $detailStack } from '../detail/store'
 import { zhHant as text } from '../messages/zh-hant'
 
-import { DecisionDirective, ReportDirective } from './cards'
+import { DecisionDirective, JobDirective, ReportDirective } from './cards'
 
-const stored: { decision?: Decision; job?: JobSummary | null; report?: Report } = {}
+const stored: { card?: JobSummary; decision?: Decision; job?: JobSummary | null; report?: Report } = {}
 
 vi.mock('../api', () => ({
   useDecision: () => ({ data: stored.decision, isError: !stored.decision }),
+  useJobCard: () => ({ data: stored.card, isError: !stored.card }),
   useReport: () => ({ data: stored.report ? { job: stored.job ?? null, report: stored.report } : undefined, isError: !stored.report })
 }))
 
@@ -28,6 +29,7 @@ vi.mock('../detail/parts', () => ({ Formatted: ({ text: body }: { text: string }
 
 afterEach(() => {
   cleanup()
+  stored.card = undefined
   stored.decision = undefined
   stored.report = undefined
   stored.job = undefined
@@ -122,5 +124,48 @@ describe('report card', () => {
 
     fireEvent.click(getByText('Echo Acoustics Ltd'))
     expect($detailStack.get()).toEqual([{ kind: 'customer', id: 3 }])
+  })
+})
+
+describe('job card', () => {
+  const card = (over: Partial<JobSummary> = {}): JobSummary => ({
+    id: 't_1',
+    title: '調研艾克貿易',
+    titled: true,
+    skill: 'research-company',
+    status: 'running',
+    company: { id: 3, name: '艾克貿易', slug: 'acme-trading' },
+    created_at: new Date(Date.now() - 3 * 60_000).toISOString(),
+    finished_at: null,
+    duration_ms: null,
+    note: null,
+    doing: { at: new Date().toISOString(), purpose: '查這家公司近期有沒有招聘銷售' },
+    ...over
+  })
+
+  it('shows the name she gave the job, what it is doing now and for how long, and opens the job', () => {
+    stored.card = card()
+
+    const { container, getByRole, getByText } = render(<JobDirective attrs={{ id: 't_1' }} />)
+
+    expect(getByText('調研艾克貿易')).toBeTruthy()
+    expect(getByText('查這家公司近期有沒有招聘銷售')).toBeTruthy()
+    expect(container.textContent).toContain('已進行 3 分鐘')
+
+    fireEvent.click(getByRole('button'))
+    expect($detailStack.get()).toEqual([{ kind: 'job', id: 't_1' }])
+  })
+
+  it('says how a finished job ended, and why when it did not complete', () => {
+    stored.card = card({ status: 'done', duration_ms: 240_000, doing: null })
+    expect(render(<JobDirective attrs={{ id: 't_1' }} />).container.textContent).toContain('已完成 · 用時 4 分鐘')
+    cleanup()
+
+    stored.card = card({ status: 'failed', reason: 'stopped_early', doing: null })
+
+    const { container } = render(<JobDirective attrs={{ id: 't_1' }} />)
+
+    expect(container.textContent).toContain(`${text.jobStatus.incomplete} · ${text.jobReason.stopped_early}`)
+    expect(container.textContent).not.toContain('查這家公司')
   })
 })

@@ -1,6 +1,7 @@
 import { useStore } from '@nanostores/react'
 
 import { SidebarPanelLabel } from '@/app/shell/sidebar-label'
+import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { avatarColor, botAppearance, BotFace } from '@/plugins/hermes-bots/avatar'
 import { $botMeta, botMetaKey, useRoster } from '@/plugins/hermes-bots/data'
@@ -9,7 +10,8 @@ import { displayName } from '@/plugins/hermes-bots/labels'
 import { EMPLOYEE_PROFILE, useBoard } from './api'
 import { closeDetail } from './detail/store'
 import { employeeStatus } from './labels'
-import { useProductText } from './messages'
+import { $unseenCount } from './last-visit'
+import { fill, useProductText } from './messages'
 
 const capitalised = (name: string) => name.charAt(0).toUpperCase() + name.slice(1)
 
@@ -27,6 +29,7 @@ export function EmployeeColumn() {
   const meta = row ? allMeta[botMetaKey(row)] : undefined
   const { color, image, shape } = botAppearance(EMPLOYEE_PROFILE, meta)
   const status = employeeStatus(board, isError)
+  const unseen = useStore($unseenCount)
   const name = row ? displayName(row, meta) : capitalised(EMPLOYEE_PROFILE)
 
   return (
@@ -38,7 +41,11 @@ export function EmployeeColumn() {
         <button
           aria-current="true"
           className="flex w-full min-w-0 items-center gap-2.5 rounded-md bg-(--ui-row-active-background) px-2 py-2 text-left"
-          onClick={closeDetail}
+          onClick={() => {
+            closeDetail()
+            // With something unread, the click goes to where the boss left off.
+            document.querySelector('[data-product-since-last-visit]')?.scrollIntoView({ block: 'center' })
+          }}
           type="button"
         >
           <div className={cn('shrink-0', status === 'offline' && 'opacity-60 grayscale')}>
@@ -57,6 +64,17 @@ export function EmployeeColumn() {
               {text.employee.role} · {text.employee[status]}
             </div>
           </div>
+          {unseen > 0 && (
+            <Badge
+              aria-label={fill(text.employee.unseen, { n: unseen })}
+              className="tabular-nums"
+              data-product-unseen=""
+              title={fill(text.employee.unseen, { n: unseen })}
+              variant="solid"
+            >
+              {unseen > 99 ? '99+' : unseen}
+            </Badge>
+          )}
         </button>
       </div>
     </aside>

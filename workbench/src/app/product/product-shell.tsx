@@ -6,9 +6,11 @@ import { OPEN_JOB_EVENT } from '@/plugins/dealora/api'
 
 import { WiredPane } from '../contrib/wiring'
 
+import { declineApprovals } from './decline-approvals'
 import { DetailPanel } from './detail/detail-panel'
 import { openDetail } from './detail/store'
 import { EmployeeColumn } from './employee-column'
+import { trackVisits } from './last-visit'
 import { ensureEmployeeChat } from './open-employee-chat'
 import { RightPanel } from './right-panel'
 import { TopLine } from './top-line'
@@ -32,6 +34,9 @@ export function ProductShell() {
   useEffect(() => {
     void ensureEmployeeChat()
   }, [])
+
+  useEffect(() => declineApprovals(), [])
+  useEffect(() => trackVisits(), [])
 
   // A job card in the conversation asks for its job by event (plugins cannot import the shell).
   useEffect(() => {

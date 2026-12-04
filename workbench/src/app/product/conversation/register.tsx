@@ -3,8 +3,9 @@
 
 import { registry } from '@/contrib/registry'
 import { TRANSCRIPT_DIRECTIVE_AREA, type TranscriptDirectiveContribution } from '@/lib/transcript-directives'
+import { isProductShell } from '@/store/windows'
 
-import { DecisionDirective, ReportDirective } from './cards'
+import { DecisionDirective, JobDirective, ReportDirective } from './cards'
 
 registry.registerMany([
   {
@@ -24,3 +25,17 @@ registry.registerMany([
     } satisfies TranscriptDirectiveContribution
   }
 ])
+
+// The workbench plugin draws its own card for a job. In the product shell ours
+// takes its place (a lower order wins the claim); the developer view keeps the plugin's.
+if (isProductShell()) {
+  registry.register({
+    id: 'product.job-card',
+    area: TRANSCRIPT_DIRECTIVE_AREA,
+    order: -10,
+    data: {
+      name: 'task',
+      render: ({ attrs }) => <JobDirective attrs={attrs} />
+    } satisfies TranscriptDirectiveContribution
+  })
+}

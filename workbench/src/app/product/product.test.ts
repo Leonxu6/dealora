@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Board, JobSummary } from './api'
+import { bossWords, eventLabel, resultJobId, systemEventId } from './conversation/events'
 import { boundedLinks, isPast, pageLabel, since, span, when } from './format'
 import {
   byUrgency,
@@ -238,5 +239,40 @@ describe('stored notes', () => {
     ]) {
       expect(boundedLinks(text)).toBe(text)
     }
+  })
+})
+
+describe('what reaches her without the boss typing it', () => {
+  it('recognises a delivered system event by its header and reads its number', () => {
+    expect(systemEventId('【事件 #12｜客户回信】（系统送达，不是老板的话）\n「Acme」回信了')).toBe(12)
+    expect(systemEventId('  【事件 #3｜空闲】')).toBe(3)
+    expect(systemEventId('我想問一下【事件 #3｜空闲】是什麼')).toBeNull()
+    expect(systemEventId('現在進度如何？')).toBeNull()
+  })
+
+  it('folds every kind of event into one of the seven labels', () => {
+    expect(eventLabel('reply')).toBe('reply')
+    expect(eventLabel('agenda_due')).toBe('followUp')
+    expect(eventLabel('decision_due')).toBe('followUp')
+    expect(eventLabel('worker_problem')).toBe('blocked')
+    expect(eventLabel('daily_review')).toBe('dailyReview')
+    expect(eventLabel('boss_followup')).toBe('boss')
+    expect(eventLabel('prospects_low')).toBe('routine')
+    expect(eventLabel('something_new')).toBe('routine')
+    expect(eventLabel(null)).toBe('routine')
+  })
+
+  it('finds the job a returned result belongs to', () => {
+    expect(resultJobId('Subagent Task Completed: [派工单 t_c473f6d0] 给 Blue Heron 写第一封信')).toBe('t_c473f6d0')
+    expect(resultJobId('[ASYNC DELEGATION BATCH COMPLETE — deleg_45f752e8]')).toBeNull()
+  })
+
+  it('shows only what the boss typed for a message slipped in while she was busy', () => {
+    const wrapped =
+      '[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position]\n' +
+      '順便查一下最後一封來信是哪天\n現在就回\n[/OUT-OF-BAND USER MESSAGE]'
+
+    expect(bossWords(wrapped)).toBe('順便查一下最後一封來信是哪天\n現在就回')
+    expect(bossWords('普通的一句話')).toBe('普通的一句話')
   })
 })

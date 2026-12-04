@@ -4,6 +4,7 @@
 
 export const zhHant = {
   employee: {
+    unseen: '你上次查看之後有 {n} 則新訊息',
     section: '員工',
     role: '業務開發',
     working: '工作中',
@@ -56,6 +57,26 @@ export const zhHant = {
     resolved: '已決定',
     expired: '已按到期做法處理',
     sent: '已傳送給 Dora'
+  },
+  event: {
+    reply: '客戶回信',
+    followUp: '到期跟進',
+    workDone: '工作完成',
+    blocked: '工作受阻',
+    dailyReview: '每日總結',
+    boss: '老闆指示',
+    routine: '例行檢查'
+  },
+  conversation: {
+    failed: 'Dora 這次沒有完成。請再說一次，或稍後再試。',
+    sinceLastVisit: '你上次查看之後'
+  },
+  steps: {
+    count: '{n} 步',
+    nth: '第 {n} 步',
+    joiner: '、',
+    failed: '未成功',
+    failedCount: '{n} 步未成功'
   },
   report: {
     kind: { notice: '即時通報', completion: '完成匯報', daily: '每日匯報', weekly: '每週匯報' },

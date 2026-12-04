@@ -97,7 +97,7 @@ index 0d8b897107..46ffab783c 100644
        onQueue={() => {
          // Queueing clears the draft too, so the list over it closes with it.
 diff --git a/apps/desktop/src/app/chat/index.tsx b/apps/desktop/src/app/chat/index.tsx
-index 564656a05e..e8340c9dba 100644
+index 564656a05e..206d4f02e3 100644
 --- a/apps/desktop/src/app/chat/index.tsx
 +++ b/apps/desktop/src/app/chat/index.tsx
 @@ -53,7 +53,7 @@ import {
@@ -128,6 +128,17 @@ index 564656a05e..e8340c9dba 100644
      enabled: introSplash,
      freshDraftReady,
      messagesEmpty,
+@@ -854,7 +855,9 @@ const ChatViewContent = memo(function ChatViewContent({
+               <ChatBar
+                 busy={busy}
+                 cwd={currentCwd}
+-                disabled={!gatewayOpen}
++                // In the product shell there is one conversation to write in. Until
++                // it is on screen, a message would start a new one with nobody.
++                disabled={!gatewayOpen || (isProductShell() && !storedId && !activeSessionId)}
+                 focusKey={activeSessionId}
+                 freshDraftKey={freshDraftKey}
+                 gateway={gateway}
 diff --git a/apps/desktop/src/app/contrib/controller.tsx b/apps/desktop/src/app/contrib/controller.tsx
 index 0db32f91d2..660b155d2a 100644
 --- a/apps/desktop/src/app/contrib/controller.tsx
@@ -258,7 +269,7 @@ index f66c0faef2..cf2833f1d3 100644
      {
        id: 'sidebar-right',
 diff --git a/apps/desktop/src/app/contrib/wiring.tsx b/apps/desktop/src/app/contrib/wiring.tsx
-index be5d0e1207..7e2edea5b4 100644
+index be5d0e1207..55069e156d 100644
 --- a/apps/desktop/src/app/contrib/wiring.tsx
 +++ b/apps/desktop/src/app/contrib/wiring.tsx
 @@ -94,7 +94,7 @@ import { reportPendingUpdateRun } from '@/store/shared-metrics'
@@ -279,12 +290,14 @@ index be5d0e1207..7e2edea5b4 100644
            <TitlebarControls
              leftTools={leftTitlebarTools}
              onOpenSettings={() => navigate(SETTINGS_ROUTE)}
-@@ -1281,8 +1281,8 @@ export function ContribWiring({ children }: { children: ReactNode }) {
+@@ -1280,9 +1280,9 @@ export function ContribWiring({ children }: { children: ReactNode }) {
+       </div>
  
        {/* The full real overlay set (mirrors DesktopController's `overlays`). */}
-       <RemoteDisplayBanner />
+-      <RemoteDisplayBanner />
 -      {!isAuxiliaryWindow() && <DesktopInstallOverlay />}
 -      {!isAuxiliaryWindow() && (
++      {!isProductShell() && <RemoteDisplayBanner />}
 +      {!isAuxiliaryWindow() && !isProductShell() && <DesktopInstallOverlay />}
 +      {!isAuxiliaryWindow() && !isProductShell() && (
          <DesktopOnboardingOverlay
@@ -388,6 +401,422 @@ index be5d0e1207..7e2edea5b4 100644
          <PersistentTerminal onAddSelectionToChat={composer.addTerminalSelectionAttachment} />
        )}
      </ContribWiringContext.Provider>
+diff --git a/apps/desktop/src/components/assistant-ui/markdown-text.tsx b/apps/desktop/src/components/assistant-ui/markdown-text.tsx
+index 9f6383c226..57b85fa6a7 100644
+--- a/apps/desktop/src/components/assistant-ui/markdown-text.tsx
++++ b/apps/desktop/src/components/assistant-ui/markdown-text.tsx
+@@ -25,6 +25,7 @@ import {
+ import { defaultRemarkPlugins } from 'streamdown'
+ 
+ import { useSessionView } from '@/app/chat/session-view'
++import { boundedLinks } from '@/app/product/format'
+ import { ExpandableBlock } from '@/components/chat/expandable-block'
+ import { PreviewAttachment } from '@/components/chat/preview-attachment'
+ import { chunkByLines, SyntaxHighlighter } from '@/components/chat/shiki-highlighter'
+@@ -58,6 +59,7 @@ import { TOOL_MEDIA_RENDERER_AREA } from '@/lib/tool-media-renderers'
+ import { remarkTranscriptDirectives } from '@/lib/transcript-directives'
+ import { cn } from '@/lib/utils'
+ import { useForcedTextDirection } from '@/store/text-direction'
++import { isProductShell } from '@/store/windows'
+ 
+ import { ArtifactCard } from './artifact-card'
+ import { SessionRefLink } from './directive-text'
+@@ -122,7 +124,9 @@ const REMARK_PLUGINS = [...Object.values(defaultRemarkPlugins), remarkTranscript
+ // identity is stable across renders.
+ function preprocessWithTailRepair(text: string): string {
+   try {
+-    return tailBoundedRemend(preprocessMarkdown(text))
++    // The product shell's employee writes in Chinese, where an address often
++    // runs straight into the next word or a full-width mark: end it where it ends.
++    return tailBoundedRemend(preprocessMarkdown(isProductShell() ? boundedLinks(text) : text))
+   } catch {
+     return text
+   }
+diff --git a/apps/desktop/src/components/assistant-ui/thread/assistant-message.tsx b/apps/desktop/src/components/assistant-ui/thread/assistant-message.tsx
+index 1c9f4a2cd2..c6dca564a2 100644
+--- a/apps/desktop/src/components/assistant-ui/thread/assistant-message.tsx
++++ b/apps/desktop/src/components/assistant-ui/thread/assistant-message.tsx
+@@ -21,6 +21,7 @@ import {
+ } from '@/app/chat/composer/focus'
+ import { useComposerScope } from '@/app/chat/composer/scope'
+ import { useSessionView } from '@/app/chat/session-view'
++import { TurnFailedNote } from '@/app/product/conversation/notices'
+ import { SETTINGS_ROUTE } from '@/app/routes'
+ import { useBillingApi } from '@/app/settings/billing/api'
+ import { dispatchedTo } from '@/components/assistant-ui/thread/agent-delivery'
+@@ -96,6 +97,7 @@ import { $connection, $currentModel, setModelPickerOpen } from '@/store/session'
+ import { sessionTileDelegate } from '@/store/session-states'
+ import { notifyThreadEditOpen } from '@/store/thread-scroll'
+ import { $voicePlayback } from '@/store/voice-playback'
++import { isProductShell } from '@/store/windows'
+ 
+ // Stable empty identity for the settled-parts selector — a fresh [] per render
+ // would re-derive the changed-files card on every message re-render.
+@@ -332,7 +334,11 @@ const AssistantMessageBody: FC<AssistantMessageProps & { collapsedNotice?: null
+             <AssistantStatusSlot />
+             <AssistantPreviewEmbeds />
+             <MessagePrimitive.Error>
+-              <ErrorCard onDismiss={onDismissError ? () => onDismissError(messageId) : undefined} />
++              {isProductShell() ? (
++                <TurnFailedNote />
++              ) : (
++                <ErrorCard onDismiss={onDismissError ? () => onDismissError(messageId) : undefined} />
++              )}
+             </MessagePrimitive.Error>
+           </div>
+           <MessageTimelineTimestamp className="px-(--message-text-indent) pt-0.5" suppressIfDuplicatePart />
+@@ -1358,6 +1364,8 @@ const AssistantActionBar: FC<MessageActionProps & { durationS?: number }> = ({
+   const copy = t.assistant.thread
+   const { reload: reloadMessage, disabled: reloadDisabled } = useActionBarReload()
+   const touch = useStore($touchPointer)
++  // The product shell leaves two things under a reply: copy, and when it was said.
++  const product = isProductShell()
+ 
+   const [pickerOpen, setPickerOpen] = useState(false)
+   const { enabled: reactionsEnabled, react, reactions: shownReactions } = useMessageReactions(messageId, 'assistant')
+@@ -1387,7 +1395,8 @@ const AssistantActionBar: FC<MessageActionProps & { durationS?: number }> = ({
+     [react]
+   )
+ 
+-  const branchInNewChat = onBranchInNewChat
++  const branchInNewChat =
++    onBranchInNewChat && !product
+     ? () => {
+         triggerHaptic('selection')
+         onBranchInNewChat(messageId)
+@@ -1406,7 +1415,7 @@ const AssistantActionBar: FC<MessageActionProps & { durationS?: number }> = ({
+ 
+   return (
+     <div className="relative flex w-full shrink-0 items-center justify-end gap-1.5">
+-      {durationS !== undefined && (
++      {durationS !== undefined && !product && (
+         <span
+           className="mr-auto select-none px-0.5 text-[0.6875rem] leading-5 tabular-nums text-muted-foreground"
+           data-slot="aui_turn-duration"
+@@ -1436,17 +1445,22 @@ const AssistantActionBar: FC<MessageActionProps & { durationS?: number }> = ({
+             </TooltipIconButton>
+           )}
+           {copyButton}
+-          {fullResponseAvailable && (
++          {fullResponseAvailable && !product && (
+             <CopyButton appearance="icon" buttonSize="icon" label={copy.copyFullResponse} text={getFullResponseText} />
+           )}
+-          <ReadAloudButton action={readAloud} />
+-          <TooltipIconButton disabled={reloadDisabled} onClick={reload} tooltip={copy.refresh}>
+-            <RefreshCwIcon className="size-3.5" />
+-          </TooltipIconButton>
++          {!product && <ReadAloudButton action={readAloud} />}
++          {!product && (
++            <TooltipIconButton disabled={reloadDisabled} onClick={reload} tooltip={copy.refresh}>
++              <RefreshCwIcon className="size-3.5" />
++            </TooltipIconButton>
++          )}
+         </div>
+         {/* Mounted only on touch: each Radix menu root adds a document key
+             listener, and the CSS already hides this cluster everywhere else. */}
+-        {touch && (
++        {touch && product && (
++          <div className="aui-message-actions-touch items-center justify-end gap-1">{copyButton}</div>
++        )}
++        {touch && !product && (
+           <div className="aui-message-actions-touch items-center justify-end gap-1">
+             {copyButton}
+             <ActionsMenu
+@@ -1499,7 +1513,7 @@ const AssistantActionBar: FC<MessageActionProps & { durationS?: number }> = ({
+           clicking it reopens the picker to switch or retract. Outside
+           ActionBarPrimitive.Root so a landed reaction doesn't ride the bar's
+           hover opacity. */}
+-      {(reactionsEnabled || shownReactions.length > 0) && (
++      {!product && (reactionsEnabled || shownReactions.length > 0) && (
+         <ReactionPicker
+           onOpenChange={setPickerOpen}
+           onSelect={pickEmoji}
+diff --git a/apps/desktop/src/components/assistant-ui/thread/list.tsx b/apps/desktop/src/components/assistant-ui/thread/list.tsx
+index 31fe6b5a9c..14671f54a6 100644
+--- a/apps/desktop/src/components/assistant-ui/thread/list.tsx
++++ b/apps/desktop/src/components/assistant-ui/thread/list.tsx
+@@ -18,6 +18,7 @@ import {
+ import { type GetTargetScrollTop, useStickToBottom } from 'use-stick-to-bottom'
+ 
+ import { useComposerSurfaceId } from '@/app/chat/composer/scope'
++import { SinceLastVisit, VisitWatcher } from '@/app/product/conversation/since-last-visit'
+ import { usePaneLifecycle, usePaneVisible } from '@/components/pane-shell/pane-visibility'
+ import { useI18n } from '@/i18n'
+ import { messagePaintWeight } from '@/lib/render-weight'
+@@ -41,7 +42,7 @@ import {
+   threadScrollStorageKey,
+   threadScrollTargetTop
+ } from '@/store/thread-scroll'
+-import { isSecondaryWindow } from '@/store/windows'
++import { isProductShell, isSecondaryWindow } from '@/store/windows'
+ 
+ import { MessageRenderBoundary } from '../message-render-boundary'
+ import { PendingApprovalStack } from '../tool/approval'
+@@ -487,6 +488,7 @@ const TurnRow = memo(function TurnRow({ components, group, resetKey, virtualized
+       )}
+       data-slot="aui_message-group"
+     >
++      {isProductShell() && <SinceLastVisit indices={group.kind === 'turn' ? group.indices : [group.index]} />}
+       <MessageRenderBoundary resetKey={resetKey}>
+         {group.kind === 'turn' ? (
+           <div
+@@ -1652,7 +1654,9 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
+           ) : (
+             rows
+           )}
+-          <PendingApprovalStack />
++          {/* The product shell asks the boss for no approvals: see app/product/decline-approvals. */}
++          {!isProductShell() && <PendingApprovalStack />}
++          {isProductShell() && <VisitWatcher />}
+           {!renderEmpty && loadingIndicator}
+           {!renderEmpty && clampToComposer && (
+             <div
+diff --git a/apps/desktop/src/components/assistant-ui/thread/message-parts.tsx b/apps/desktop/src/components/assistant-ui/thread/message-parts.tsx
+index 4d56c0e9f7..d4cdc47dfc 100644
+--- a/apps/desktop/src/components/assistant-ui/thread/message-parts.tsx
++++ b/apps/desktop/src/components/assistant-ui/thread/message-parts.tsx
+@@ -10,6 +10,7 @@ import { useStore } from '@nanostores/react'
+ import { type ComponentProps, type FC, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+ 
+ import { useSessionView } from '@/app/chat/session-view'
++import { readsAsChinese } from '@/app/product/conversation/steps'
+ import { CatalogInstallTool } from '@/components/assistant-ui/catalog-install-tool'
+ import { ClarifyTool } from '@/components/assistant-ui/clarify'
+ import { ConnectorExecution, ConnectorTool } from '@/components/assistant-ui/connector-tool'
+@@ -39,6 +40,7 @@ import { onboardingChatStore } from '@/store/onboarding-session'
+ import { $reasoningCollapsedByDefault, $showReasoning } from '@/store/reasoning-disclosure'
+ import { useForcedTextDirection } from '@/store/text-direction'
+ import { $showToolActivity } from '@/store/tool-activity'
++import { isProductShell } from '@/store/windows'
+ 
+ type TimelineToolCallProps = ToolCallMessagePartProps & { completedAt?: number; timestamp?: number }
+ 
+@@ -226,17 +228,30 @@ const ThinkingDisclosure: FC<{
+   children: ReactNode
+   completedAt?: number
+   messageRunning?: boolean
++  // False keeps the block to its one line: there is nothing to open.
++  expandable?: boolean
+   pending?: boolean
++  // True rests the block closed whatever the reasoning preference says.
++  restCollapsed?: boolean
+   timestamp?: number
+   // Required: the block's duration is remembered against this key, so a
+   // component that mounts after the block finished can still report it.
+   timerKey: string
+-}> = ({ children, completedAt, messageRunning = false, pending = false, timestamp, timerKey }) => {
++}> = ({
++  children,
++  completedAt,
++  expandable = true,
++  messageRunning = false,
++  pending = false,
++  restCollapsed = false,
++  timestamp,
++  timerKey
++}) => {
+   const { t } = useI18n()
+   const sessionId = useStore(useSessionView().$runtimeId)
+   const onboardingChat = useStore(useMemo(() => onboardingChatStore(sessionId), [sessionId]))
+   // The first-run chat rests reasoning collapsed: its cards and short replies carry the run.
+-  const reasoningCollapsedByDefault = useStore($reasoningCollapsedByDefault) || onboardingChat
++  const reasoningCollapsedByDefault = useStore($reasoningCollapsedByDefault) || onboardingChat || restCollapsed
+   // `null` = no explicit user toggle yet. Live reasoning remains visible by
+   // default, unless the user opts into the low-jitter collapsed presentation.
+   const [userOpen, setUserOpen] = useState<boolean | null>(null)
+@@ -259,8 +274,8 @@ const ThinkingDisclosure: FC<{
+   // The collapsed-by-default preference outranks the latch: it opts out of
+   // live previews entirely, so there is nothing to hold open.
+   const showPreview = !reasoningCollapsedByDefault && (pending || sawLivePreview)
+-  const open = userOpen ?? showPreview
+-  const isPreview = userOpen === null && showPreview
++  const open = expandable && (userOpen ?? showPreview)
++  const isPreview = expandable && userOpen === null && showPreview
+ 
+   // Three ways a finished block can report itself. With a measured duration it
+   // says so, unless the timer's whole seconds round it to "0s" — accurate and
+@@ -335,7 +350,7 @@ const ThinkingDisclosure: FC<{
+       ref={enterRef}
+     >
+       <ScaffoldRow
+-        onToggle={() => setUserOpen(!open)}
++        onToggle={expandable ? () => setUserOpen(!open) : undefined}
+         open={open}
+         trailing={
+           <span className="flex shrink-0 items-center gap-1.5">
+@@ -417,7 +432,24 @@ const ReasoningAccordionGroup: FC<{ children?: ReactNode; endIndex: number; star
+     }, undefined)
+   )
+ 
+-  if (!hasContent || !showReasoning) {
++  // The product shell always shows that she thought, as one line. It opens
++  // only when the thinking reads as Chinese: the boss is not handed a passage
++  // of English working notes.
++  const product = isProductShell()
++
++  const readable = useAuiState(s => {
++    if (!product) {
++      return true
++    }
++
++    const first = s.message.parts
++      .slice(Math.max(0, startIndex), endIndex + 1)
++      .find(p => p?.type === 'reasoning' && typeof p.text === 'string' && p.text.trim().length > 0)
++
++    return first?.type === 'reasoning' && readsAsChinese(first.text)
++  })
++
++  if (!hasContent || (!showReasoning && !product)) {
+     return null
+   }
+ 
+@@ -428,8 +460,10 @@ const ReasoningAccordionGroup: FC<{ children?: ReactNode; endIndex: number; star
+     // report the running total as each block's duration.
+     <ThinkingDisclosure
+       completedAt={completedAt}
++      expandable={readable}
+       messageRunning={messageRunning}
+       pending={pending}
++      restCollapsed={product}
+       timerKey={`reasoning:${messageId}:${startIndex}`}
+       timestamp={timestamp}
+     >
+diff --git a/apps/desktop/src/components/assistant-ui/thread/system-message.tsx b/apps/desktop/src/components/assistant-ui/thread/system-message.tsx
+index 5cb3ea78c9..ff01cbfd20 100644
+--- a/apps/desktop/src/components/assistant-ui/thread/system-message.tsx
++++ b/apps/desktop/src/components/assistant-ui/thread/system-message.tsx
+@@ -1,6 +1,7 @@
+ import { MessagePrimitive, useAuiState } from '@assistant-ui/react'
+ import { type FC, useState } from 'react'
+ 
++import { ResultNotice } from '@/app/product/conversation/notices'
+ import { MarkdownTextContent } from '@/components/assistant-ui/markdown-text'
+ import { messageContentText } from '@/components/assistant-ui/thread/content'
+ import { PluginCardRow, useClaimedPluginCard } from '@/components/assistant-ui/thread/plugin-card'
+@@ -13,6 +14,7 @@ import { ToolIcon } from '@/components/ui/tool-icon'
+ import { useI18n } from '@/i18n'
+ import { LinkifiedText } from '@/lib/external-link'
+ import { cn } from '@/lib/utils'
++import { isProductShell } from '@/store/windows'
+ 
+ const SLASH_STATUS_RE = /^slash:(?<command>\/[^\n]+)\n(?<output>[\s\S]*)$/
+ const STEER_NOTE_RE = /^steer:(?<text>[\s\S]+)$/
+@@ -114,6 +116,20 @@ export const SystemMessage: FC = () => {
+     return <PluginCardRow card={pluginCard} />
+   }
+ 
++  // A result a piece of handed-out work brought back. The product shell names
++  // the job in one line; the report itself opens with the job, not here.
++  if (isProductShell() && !processResult && typeof asyncResult === 'string' && asyncResult) {
++    return (
++      <MessagePrimitive.Root
++        className="w-full min-w-0 self-start"
++        data-role="system"
++        data-slot="aui_system-message-root"
++      >
++        <ResultNotice text={`${text}\n${asyncResult}`} />
++      </MessagePrimitive.Root>
++    )
++  }
++
+   if (processResult || (typeof asyncResult === 'string' && asyncResult)) {
+     return (
+       <MessagePrimitive.Root
+diff --git a/apps/desktop/src/components/assistant-ui/thread/user-message.tsx b/apps/desktop/src/components/assistant-ui/thread/user-message.tsx
+index 212dc273dd..b70f6b6482 100644
+--- a/apps/desktop/src/components/assistant-ui/thread/user-message.tsx
++++ b/apps/desktop/src/components/assistant-ui/thread/user-message.tsx
+@@ -2,6 +2,8 @@ import { ActionBarPrimitive, BranchPickerPrimitive, MessagePrimitive, useAuiStat
+ import { useStore } from '@nanostores/react'
+ import { type FC, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+ 
++import { bossWords, systemEventId } from '@/app/product/conversation/events'
++import { EventNotice } from '@/app/product/conversation/notices'
+ import { DirectiveContent } from '@/components/assistant-ui/directive-text'
+ import { isAttachmentRef } from '@/components/assistant-ui/reference-kinds'
+ import {
+@@ -29,7 +31,7 @@ import { $touchPointer, isTouchInteraction } from '@/lib/touch-interaction'
+ import { cn } from '@/lib/utils'
+ import { $gateway } from '@/store/gateway'
+ import { notifyThreadEditOpen } from '@/store/thread-scroll'
+-import { isWatchWindow } from '@/store/windows'
++import { isProductShell, isWatchWindow } from '@/store/windows'
+ 
+ /** True when the user has a live text highlight (drag-select / triple-click). */
+ export function hasTextSelection(): boolean {
+@@ -465,7 +467,11 @@ export const UserMessage: FC<{
+   const touch = useStore($touchPointer)
+   const messageId = useAuiState(s => s.message.id)
+   const content = useAuiState(s => s.message.content)
+-  const messageText = messageContentText(content)
++  const product = isProductShell()
++  const storedText = messageContentText(content)
++  // In the product shell a message the boss slipped in mid-task reads as the
++  // words they typed, without the envelope it was delivered to the agent in.
++  const messageText = product ? bossWords(storedText) : storedText
+   const threadRunning = useAuiState(s => s.thread.isRunning)
+ 
+   const latestUserId = useAuiState(s => {
+@@ -502,9 +508,25 @@ export const UserMessage: FC<{
+   // Watch windows spectate a subagent run driven elsewhere — prompts can't be
+   // edited, restored, or stopped from here. The bubble stays a button that
+   // toggles the 2-line clamp so long prompts are still fully readable.
+-  const readOnly = isWatchWindow()
++  // The product shell's conversation is a record as well: what the boss said
++  // stays said, with no edit, restore or stop on the bubble.
++  const readOnly = isWatchWindow() || product
+   const { bodyClamped, clampActive, clampInnerRef, expanded, setExpanded } = useUserBubbleClamp(readOnly, touch)
+ 
++  // An event the system delivered to the employee, not something the boss
++  // typed: the product shell says in one line what it was.
++  if (product && systemEventId(storedText) !== null) {
++    return (
++      <MessagePrimitive.Root
++        className="flex w-full min-w-0 flex-col items-stretch"
++        data-role="user"
++        data-slot="aui_user-message-root"
++      >
++        <EventNotice text={storedText} />
++      </MessagePrimitive.Root>
++    )
++  }
++
+   // Injected background-process notification, not a human prompt — render the
+   // compact system-style notice (after all hooks above have run).
+   if (PROCESS_NOTIFICATION_RE.test(messageText.trim())) {
+diff --git a/apps/desktop/src/components/assistant-ui/tool/fallback.tsx b/apps/desktop/src/components/assistant-ui/tool/fallback.tsx
+index 82d86196e1..896cf8bef7 100644
+--- a/apps/desktop/src/components/assistant-ui/tool/fallback.tsx
++++ b/apps/desktop/src/components/assistant-ui/tool/fallback.tsx
+@@ -18,6 +18,7 @@ import {
+ } from 'react'
+ 
+ import { useSessionView } from '@/app/chat/session-view'
++import { ProductToolGroup } from '@/app/product/conversation/step-lines'
+ import { AnsiText } from '@/components/assistant-ui/ansi-text'
+ import { MarkdownImage } from '@/components/assistant-ui/markdown-text'
+ import { SET_THEME_TOOL, setThemeCall } from '@/components/assistant-ui/theme-picker/args'
+@@ -60,6 +61,7 @@ import {
+   $toolViewMode,
+   setToolDisclosureOpen
+ } from '@/store/tool-view'
++import { isProductShell } from '@/store/windows'
+ 
+ import { isApprovalActivity, isCurrentTurnMessage } from './approval-activity'
+ import {
+@@ -1094,7 +1096,11 @@ function toolGroupKey(toolName: string, args: ToolCallMessagePartProps['args']):
+  * for different ranges keeps the decision next to the rendering that depends
+  * on it.
+  */
+-export const ToolGroupSlot: FC<PropsWithChildren<{ endIndex: number; startIndex: number }>> = ({
++export const ToolGroupSlot: FC<PropsWithChildren<{ endIndex: number; startIndex: number }>> = props =>
++  // The product shell words each call by what it was for; see app/product/conversation.
++  isProductShell() ? <ProductToolGroup {...props} /> : <StockToolGroupSlot {...props} />
++
++const StockToolGroupSlot: FC<PropsWithChildren<{ endIndex: number; startIndex: number }>> = ({
+   children,
+   endIndex,
+   startIndex
 diff --git a/apps/desktop/src/components/chat/intro.tsx b/apps/desktop/src/components/chat/intro.tsx
 index 75efbfd7e0..006d202cc5 100644
 --- a/apps/desktop/src/components/chat/intro.tsx
@@ -434,6 +863,18 @@ index 21fbc0fa27..2f4efdf223 100644
    return <I18nProvider scopeKey={scopeKey}>{children}</I18nProvider>
  }
  
+diff --git a/apps/desktop/src/i18n/zh-hant_assistant.ts b/apps/desktop/src/i18n/zh-hant_assistant.ts
+index e8ca720675..6621d7ecea 100644
+--- a/apps/desktop/src/i18n/zh-hant_assistant.ts
++++ b/apps/desktop/src/i18n/zh-hant_assistant.ts
+@@ -35,6 +35,7 @@ export const zhHantAssistant = {
+     thread: {
+       loadingSession: '正在載入工作階段',
+       showEarlier: '顯示較早的訊息',
++      scrollToBottom: '回到最新訊息',
+       loadingResponse: 'Hermes 正在載入回覆',
+       resumeWhenBackgroundDone: count =>
+         count === 1 ? '背景工作完成後將自動繼續' : `${count} 個背景工作完成後將自動繼續`,
 diff --git a/apps/desktop/src/lib/boot-failure.test.ts b/apps/desktop/src/lib/boot-failure.test.ts
 index 6092caddd1..d4f80c03d8 100644
 --- a/apps/desktop/src/lib/boot-failure.test.ts
@@ -487,6 +928,30 @@ index b5952ac168..75e86fb46f 100644
    wordmark.setAttribute('aria-hidden', 'true')
    Object.assign(wordmark.style, {
      color: palette?.accent ?? 'currentColor',
+diff --git a/apps/desktop/src/store/agent-notices.ts b/apps/desktop/src/store/agent-notices.ts
+index c875946032..1b3d6ff2a3 100644
+--- a/apps/desktop/src/store/agent-notices.ts
++++ b/apps/desktop/src/store/agent-notices.ts
+@@ -1,5 +1,6 @@
+ import type { NativeNotificationInput } from '@/store/native-notifications'
+ import { dismissNotification, type NotificationInput, type NotificationKind, notify } from '@/store/notifications'
++import { isProductShell } from '@/store/windows'
+ 
+ /**
+  * Wire shape of a `notification.show` payload — the driver-agnostic
+@@ -180,6 +181,12 @@ export function showLargeModelNotice(text: string): void {
+ 
+ /** Render a `notification.show` notice as a toast (no-op when it has no text). */
+ export function showAgentNotice(payload: AgentNoticePayload | undefined): void {
++  // Backend notices are operator talk (disk space, model size, credit bands).
++  // The product shell's boss is told what matters by the employee herself.
++  if (isProductShell()) {
++    return
++  }
++
+   const toast = noticeToToast(payload)
+ 
+   if (toast) {
 diff --git a/apps/desktop/src/store/browser-tab-title.ts b/apps/desktop/src/store/browser-tab-title.ts
 index 03f44ced80..6824d28753 100644
 --- a/apps/desktop/src/store/browser-tab-title.ts
@@ -658,3 +1123,26 @@ index d971c9c3c6..4525a896cb 100644
  
  // Set by Electron only for an explicit "Open profile in new window". An
  // ordinary ⌘⇧N peer also carries profile/connectionId (its boot seed) but not
+diff --git a/apps/desktop/src/styles.css b/apps/desktop/src/styles.css
+index a842217623..0d49f3250c 100644
+--- a/apps/desktop/src/styles.css
++++ b/apps/desktop/src/styles.css
+@@ -4301,3 +4301,18 @@ html[data-hermes-desktop-host='browser'] [data-slot='sidebar-container'] {
+   background: none;
+   color: var(--err-ink);
+ }
++
++/* ── Dealora product shell ─────────────────────────────────────────────────
++   Rules for the shell in `app/product`, keyed off the attribute it sets on
++   the root element. In the stock shell a tool row is scaffolding around the
++   prose and is faded so the prose leads. Here each of those lines is the
++   employee saying what a step is for, and the boss reads it: the lines rest
++   at full strength, one shade stronger than stock scaffolding. */
++:root[data-product-shell] {
++  --conversation-scaffold-text: color-mix(in srgb, var(--ui-base) 80%, transparent);
++  --conversation-scaffold-meta: color-mix(in srgb, var(--ui-base) 56%, transparent);
++}
++
++:root[data-product-shell] [data-slot='aui_assistant-message-content'] [data-conversation-scaffold] {
++  opacity: 1;
++}

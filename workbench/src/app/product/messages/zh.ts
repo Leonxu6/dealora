@@ -4,6 +4,7 @@ import type { ProductText } from './zh-hant'
 
 export const zh: ProductText = {
   employee: {
+    unseen: '你上次查看之后有 {n} 条新消息',
     section: '员工',
     role: '业务开发',
     working: '工作中',
@@ -56,6 +57,26 @@ export const zh: ProductText = {
     resolved: '已决定',
     expired: '已按到期做法处理',
     sent: '已发送给 Dora'
+  },
+  event: {
+    reply: '客户回信',
+    followUp: '到期跟进',
+    workDone: '工作完成',
+    blocked: '工作受阻',
+    dailyReview: '每日总结',
+    boss: '老板指示',
+    routine: '例行检查'
+  },
+  conversation: {
+    failed: 'Dora 这次没有完成。请再说一次，或稍后再试。',
+    sinceLastVisit: '你上次查看之后'
+  },
+  steps: {
+    count: '{n} 步',
+    nth: '第 {n} 步',
+    joiner: '、',
+    failed: '未成功',
+    failedCount: '{n} 步未成功'
   },
   report: {
     kind: { notice: '即时通报', completion: '完成汇报', daily: '每日汇报', weekly: '每周汇报' },
