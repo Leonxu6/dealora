@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, time as dtime
 from pathlib import Path
 from typing import Any
 
-from . import core, hermes_bridge, inbox as inbox_events, scheduler, worklog as worklog_file
+from . import core, hermes_bridge, inbox as inbox_events, jobview, scheduler, worklog as worklog_file
 from .core import store
 
 
@@ -83,7 +84,21 @@ def company(params: dict, **kwargs: Any) -> dict[str, Any]:
             "emails": s.thread(record["id"]), "notes": notes,
             "agenda": s.agenda_list(company_id=record["id"]),
             "work_orders": s.work_order_list(company_id=record["id"], limit=20),
+            "jobs": [jobview.summary(order) for order in _company_jobs(s, record)],
             "decisions": [d for d in s.decision_list() if d["company_id"] == record["id"]]}
+
+
+def _company_jobs(s: Any, record: dict[str, Any], limit: int = 30) -> list[dict[str, Any]]:
+    """The jobs done for a company, newest first. Some older work orders were never linked to
+    their company; those are matched by the company's name or id written in the goal."""
+    mark = re.compile(rf"\bid\s*[=＝]\s*{record['id']}(?!\d)", re.I)
+    out = []
+    for order in s.work_order_list(limit=500):
+        goal = order.get("goal") or ""
+        if order.get("company_id") == record["id"] or (
+                order.get("company_id") is None and (record["name"] in goal or mark.search(goal))):
+            out.append(order)
+    return out[:limit]
 
 
 def emails(params: dict, **kwargs: Any) -> dict[str, Any]:
@@ -118,6 +133,75 @@ def tasks(params: dict, **kwargs: Any) -> dict[str, Any]:
                     "company": _company_ref(order), "kind": "work_order", "state": order["status"],
                     "sessions": [order["child_session"]] if order.get("child_session") else []})
     return {"tasks": out}
+
+
+def email(params: dict, **kwargs: Any) -> dict[str, Any]:
+    """One stored email in full, the company it belongs to, and the whole exchange with that company."""
+    s = store()
+    try:
+        record = s.get_email(int(params.get("id")))
+    except (TypeError, ValueError):
+        record = None
+    if not record:
+        raise KeyError(f"no email {params.get('id')!r}")
+    return {"email": record, "company": s.get_company(record["company_id"]), "thread": s.thread(record["company_id"])}
+
+
+def _company_lookup(s: Any) -> Any:
+    def resolve(ref: Any) -> dict[str, Any] | None:
+        record = s.get_company(ref if isinstance(ref, int) else str(ref))
+        return {"id": record["id"], "name": record["name"], "slug": record["slug"]} if record else None
+    return resolve
+
+
+def job(params: dict, **kwargs: Any) -> dict[str, Any]:
+    """One job in full: what was asked, every step the sub-agent took, the result.
+    The steps come from its stored session; they carry no raw command or arguments (see jobview)."""
+    s = store()
+    order = s.work_order_get(str(params.get("id") or ""))
+    if not order:
+        raise KeyError(f"no job {params.get('id')!r}")
+    rows = (hermes_bridge.session_messages(core.hermes_home(), order["child_session"])
+            if order.get("child_session") else None)
+    view = jobview.steps(rows or [], resolve_company=_company_lookup(s), finished=order["status"] != "running")
+    result = order.get("result")
+    return {"job": jobview.summary(order), "goal": order["goal"], "brief": order["brief"],
+            "result": result if isinstance(result, dict) else None,
+            "result_text": None if isinstance(result, dict) else (order.get("result_raw") or None),
+            "steps": view["steps"], "pages": view["pages"], "has_record": rows is not None}
+
+
+def board(params: dict, **kwargs: Any) -> dict[str, Any]:
+    """What the product workbench shows beside the conversation, in one call: what the employee
+    is doing right now, today's numbers, what waits for the boss, jobs and the agenda.
+    Codes and stored text only: the workbench words everything in the boss's language."""
+    s = store()
+    age = scheduler.heartbeat_age(s)
+    turn = s.turn_running()
+    doing = None
+    if turn:
+        event = s.inbox_get(turn["inbox_id"]) if turn.get("inbox_id") else None
+        doing = {"origin": turn["origin"], "event_kind": event["kind"] if event else None,
+                 "since": turn["started_at"]}
+    spend = _spend_today()
+    finished = s.work_order_list(status=("done", "partial", "failed", "lost"), limit=int(params.get("recent") or 40))
+    return {
+        "now": core.iso(core.now_utc()),
+        "employee": core.profile(),
+        "alive": age is not None and age < 3 * scheduler.TICK_SECONDS + 30,
+        "doing": doing,
+        "capped": bool(spend and spend.get("capped")),
+        "today": s.day_counts(_today_start_iso()),
+        "unhandled_emails": len(s.inbox(unread_only=True)),
+        "decisions": s.decision_list(limit=100),
+        "boss_questions": s.boss_questions_open(),
+        "running": [jobview.summary(order) for order in s.work_orders_running()],
+        "upcoming": [{"id": item["id"], "title": item["title"], "note": item.get("note"), "kind": item["kind"],
+                      "due_at": item["due_at"], "status": item["status"], "recur": item.get("recur"),
+                      "skill": item.get("skill"), "company": jobview.company_ref(item)}
+                     for item in s.agenda_list(limit=200)],
+        "recent": [jobview.summary(order) for order in finished],
+    }
 
 
 def reasoning(params: dict, **kwargs: Any) -> dict[str, Any]:
@@ -211,6 +295,9 @@ METHODS = {
     "companies": companies,
     "company": company,
     "emails": emails,
+    "email": email,
+    "job": job,
+    "board": board,
     "tasks": tasks,
     "reasoning": reasoning,
     "inbox": inbox,

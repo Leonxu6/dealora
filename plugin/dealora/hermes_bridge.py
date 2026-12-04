@@ -1,6 +1,6 @@
 """Everything this plugin uses from Hermes that is NOT part of the public plugin API.
 
-Three touches, all read-only or message-sending, checked against Hermes v0.23.5 (see
+Four touches, all read-only or message-sending, checked against Hermes v0.23.5 (see
 docs/backend-rework-plan.md §4.16 and §11). Re-check this one file, and re-run the probe
 plugin, before every Hermes upgrade. (discard_lost_turns() below is not one of them: it runs
 the public ``hermes sessions discard`` command.)
@@ -10,6 +10,8 @@ the public ``hermes sessions discard`` command.)
    after a restart, refuses to run the same delivery id twice, and keeps a receipt.
 2. ``session_admissions`` in the profile's state.db: the main session's queue, read-only.
 3. ``sessions`` in the profile's state.db: cumulative estimated cost and the Bot Chat's id.
+4. ``messages`` in the profile's state.db: what a sub-agent did, step by step, read-only
+   (the workbench shows it as the process of a job).
 
 Hermes modules are imported inside functions, so the plugin package imports without Hermes.
 """
@@ -171,6 +173,20 @@ def session_cost_usd(home: Path, session_id: str) -> float | None:
         return None
 
 
+def session_messages(home: Path, session_id: str, limit: int = 2000) -> list[dict[str, Any]] | None:
+    """The stored messages of one session, oldest first: role, text, tool calls, tool result,
+    reasoning, time (epoch seconds). None when the session store can't be read."""
+    try:
+        with closing(_state_db(home)) as db:
+            rows = db.execute("SELECT role, content, tool_calls, tool_call_id, tool_name, reasoning, reasoning_content,"
+                              " timestamp FROM messages WHERE session_id = ? ORDER BY id LIMIT ?",
+                              (session_id, limit)).fetchall()
+            return [dict(row) for row in rows]
+    except sqlite3.Error:
+        logger.debug("dealora: session messages read failed", exc_info=True)
+        return None
+
+
 def self_check(home: Path) -> list[str]:
     """Problems that would stop the scheduler from working, as plain sentences. Empty = fine."""
     problems: list[str] = []
@@ -187,7 +203,9 @@ def self_check(home: Path) -> list[str]:
             with closing(_state_db(home)) as db:
                 for table, needed in (("session_admissions", {"request_id", "status", "outcome", "target_session_id",
                                                               "principal_id", "seq", "admission_id"}),
-                                      ("sessions", {"id", "title", "estimated_cost_usd", "started_at"})):
+                                      ("sessions", {"id", "title", "estimated_cost_usd", "started_at"}),
+                                      ("messages", {"session_id", "role", "content", "tool_calls", "tool_call_id",
+                                                    "tool_name", "reasoning", "reasoning_content", "timestamp"})):
                     columns = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
                     if needed - columns:
                         problems.append(f"会话库的 {table} 表缺少字段：{', '.join(sorted(needed - columns))}")
