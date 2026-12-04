@@ -1,3 +1,29 @@
+diff --git a/apps/desktop/index.html b/apps/desktop/index.html
+index 45d2cd5afc..17deff609a 100644
+--- a/apps/desktop/index.html
++++ b/apps/desktop/index.html
+@@ -8,7 +8,7 @@
+     <link rel="icon" type="image/png" sizes="180x180" href="/apple-touch-icon.png" />
+     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+     <link rel="shortcut icon" href="/apple-touch-icon.png" />
+-    <title>Hermes</title>
++    <title>Dealora</title>
+     <script>
+       // Pre-paint the themed background before the app bundle loads. Without
+       // this, the first frame (which is what `ready-to-show` waits for) is the
+diff --git a/apps/desktop/product-identity.cjs b/apps/desktop/product-identity.cjs
+index f4c072ed89..393d7092f8 100644
+--- a/apps/desktop/product-identity.cjs
++++ b/apps/desktop/product-identity.cjs
+@@ -9,7 +9,7 @@
+ 'use strict'
+ 
+ const variants = {
+-  '': { display: 'Hermes', kebab: 'hermes', pascal: 'Hermes' },
++  '': { display: 'Dealora', kebab: 'dealora', pascal: 'Dealora' },
+   light: {
+     display: 'Hermes Light',
+     kebab: 'hermes-light',
 diff --git a/apps/desktop/src/app/contrib/controller.tsx b/apps/desktop/src/app/contrib/controller.tsx
 index 0db32f91d2..5bbab8adf1 100644
 --- a/apps/desktop/src/app/contrib/controller.tsx
@@ -49,6 +75,32 @@ index f66c0faef2..cf2833f1d3 100644
      { id: 'sidebar-left', title: 'Sidebar left', order: 0, tree: BASIC_TREE, resting: BASIC_RESTING, tier: 'simple' },
      {
        id: 'sidebar-right',
+diff --git a/apps/desktop/src/components/chat/intro.tsx b/apps/desktop/src/components/chat/intro.tsx
+index 75efbfd7e0..006d202cc5 100644
+--- a/apps/desktop/src/components/chat/intro.tsx
++++ b/apps/desktop/src/components/chat/intro.tsx
+@@ -146,7 +146,7 @@ function pickCopy(copies: IntroCopy[], seed = 0): IntroCopy {
+   return copies[Math.abs(seed) % copies.length] || FALLBACK_COPY[0]
+ }
+ 
+-const WORDMARK = 'HERMES AGENT'
++const WORDMARK = 'DEALORA'
+ 
+ function resolveCopy(personality?: string, seed?: number): IntroCopy {
+   const personalityKey = normalizeKey(personality)
+diff --git a/apps/desktop/src/lib/boot-failure.ts b/apps/desktop/src/lib/boot-failure.ts
+index b5952ac168..75e86fb46f 100644
+--- a/apps/desktop/src/lib/boot-failure.ts
++++ b/apps/desktop/src/lib/boot-failure.ts
+@@ -76,7 +76,7 @@ export function showBootFailure(error: unknown, reload: () => void = () => locat
+   })
+ 
+   const wordmark = document.createElement('p')
+-  wordmark.textContent = 'HERMES AGENT'
++  wordmark.textContent = 'DEALORA'
+   wordmark.setAttribute('aria-hidden', 'true')
+   Object.assign(wordmark.style, {
+     color: palette?.accent ?? 'currentColor',
 diff --git a/apps/desktop/src/store/layout.ts b/apps/desktop/src/store/layout.ts
 index 22e10e9c09..d169e08f0e 100644
 --- a/apps/desktop/src/store/layout.ts
