@@ -515,19 +515,22 @@ class Store(OpsMixin):
                 "SELECT e.*, c.name AS company_name, c.slug AS company_slug FROM emails e"
                 " JOIN companies c ON c.id = e.company_id ORDER BY e.id DESC LIMIT ?", (limit,)).fetchall()]
 
-    def day_counts(self, since_iso: str) -> dict[str, int]:
-        """Activity counters since a timestamp (the workbench's "today")."""
+    def day_counts(self, since_iso: str, until_iso: str | None = None) -> dict[str, int]:
+        """Activity counters from a timestamp up to another, or up to now (the workbench's "today")."""
+        until_iso = until_iso or "9999"  # every stored timestamp sorts before it
         with self.connect() as db:
-            q = lambda sql: db.execute(sql, (since_iso,)).fetchone()[0]  # noqa: E731
+            q = lambda sql: db.execute(sql, (since_iso, until_iso)).fetchone()[0]  # noqa: E731
             return {
-                "companies_found": q("SELECT COUNT(*) FROM companies WHERE created_at >= ?"),
-                "researched": q("SELECT COUNT(DISTINCT company_id) FROM company_events WHERE ts >= ? AND kind = 'stage'"
-                                " AND json_extract(detail, '$.from') = 'new'"),
-                "emails_first": q("SELECT COUNT(*) FROM emails WHERE created_at >= ? AND direction = 'out' AND kind = 'first'"),
-                "emails_follow_up": q("SELECT COUNT(*) FROM emails WHERE created_at >= ? AND direction = 'out' AND kind = 'follow_up'"),
-                "replies": q("SELECT COUNT(*) FROM emails WHERE created_at >= ? AND direction = 'in'"),
-                "demos": q("SELECT COUNT(DISTINCT company_id) FROM company_events WHERE ts >= ? AND kind = 'stage'"
-                           " AND json_extract(detail, '$.to') = 'demo_booked'"),
+                "companies_found": q("SELECT COUNT(*) FROM companies WHERE created_at >= ? AND created_at < ?"),
+                "researched": q("SELECT COUNT(DISTINCT company_id) FROM company_events WHERE ts >= ? AND ts < ?"
+                                " AND kind = 'stage' AND json_extract(detail, '$.from') = 'new'"),
+                "emails_first": q("SELECT COUNT(*) FROM emails WHERE created_at >= ? AND created_at < ?"
+                                  " AND direction = 'out' AND kind = 'first'"),
+                "emails_follow_up": q("SELECT COUNT(*) FROM emails WHERE created_at >= ? AND created_at < ?"
+                                      " AND direction = 'out' AND kind = 'follow_up'"),
+                "replies": q("SELECT COUNT(*) FROM emails WHERE created_at >= ? AND created_at < ? AND direction = 'in'"),
+                "demos": q("SELECT COUNT(DISTINCT company_id) FROM company_events WHERE ts >= ? AND ts < ?"
+                           " AND kind = 'stage' AND json_extract(detail, '$.to') = 'demo_booked'"),
             }
 
     # ---------- internals ----------

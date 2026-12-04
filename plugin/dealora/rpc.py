@@ -7,7 +7,8 @@ from datetime import datetime, time as dtime
 from pathlib import Path
 from typing import Any
 
-from . import core, hermes_bridge, inbox as inbox_events, jobview, messages, purpose, scheduler, worklog as worklog_file
+from . import (core, daylog, hermes_bridge, inbox as inbox_events, jobview, messages, purpose, scheduler,
+               worklog as worklog_file)
 from .core import store
 
 
@@ -312,6 +313,33 @@ def worklog(params: dict, **kwargs: Any) -> dict[str, Any]:
     return {"day": day, "markdown": worklog_file.render(store(), day, core.number("usd_cny"))}
 
 
+def day_log(params: dict, **kwargs: Any) -> dict[str, Any]:
+    """The log tab: one Hong Kong day as numbers, timed entries and her end-of-day summary."""
+    today = core.now().date()
+    day = daylog.parse_day(params.get("day")) if params.get("day") else today
+    if day is None:
+        raise ValueError("day must be YYYY-MM-DD")
+    if day > today:
+        raise ValueError("that day has not come yet")
+    return daylog.build(store(), day, today, str(core.setting("review_time")))
+
+
+def materials(params: dict, **kwargs: Any) -> dict[str, Any]:
+    """The company and product materials the employee works from, as stored (read-only here)."""
+    folder = core.desk() / "knowledge"
+    files = []
+    for path in sorted(folder.glob("*")) if folder.is_dir() else []:
+        if path.suffix.lower() not in (".md", ".txt") or path.name.startswith("."):
+            continue
+        text = _read(path, 200_000)
+        if text is None:
+            continue
+        heading = next((line[2:].strip() for line in text.splitlines() if line.startswith("# ")), "")
+        files.append({"name": path.name, "title": heading or path.stem, "text": text,
+                      "updated_at": datetime.fromtimestamp(path.stat().st_mtime, core.HK).isoformat(timespec="seconds")})
+    return {"files": files}
+
+
 def _read(path: Path, limit: int = 40_000) -> str | None:
     try:
         return path.read_text(encoding="utf-8")[:limit] if path.is_file() else None
@@ -395,6 +423,8 @@ METHODS = {
     "settings": settings,
     "settings_set": settings_set,
     "worklog": worklog,
+    "day_log": day_log,
+    "materials": materials,
     "health": health,
     "buyer_reply": buyer_reply,
     "context": context,
