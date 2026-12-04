@@ -11,7 +11,7 @@ export type ProductLocale = (typeof PRODUCT_LOCALES)[number]
 
 export const DEFAULT_PRODUCT_LOCALE: ProductLocale = 'zh-hant'
 
-const isProductLocale = (value: unknown): value is ProductLocale =>
+export const isProductLocale = (value: unknown): value is ProductLocale =>
   typeof value === 'string' && (PRODUCT_LOCALES as readonly string[]).includes(value)
 
 export function productLocale(): ProductLocale {

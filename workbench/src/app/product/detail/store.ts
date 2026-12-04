@@ -8,6 +8,9 @@ export type DetailItem =
   | { kind: 'customer'; id: number | string }
   | { kind: 'email'; id: number }
   | { kind: 'job'; id: string }
+  | { kind: 'material'; id: string }
+  | { kind: 'report'; id: number }
+  | { kind: 'settings'; id: 'settings' }
 
 export const $detailStack = atom<DetailItem[]>([])
 
@@ -38,6 +41,6 @@ export function closeDetail() {
   $detailStack.set([])
 }
 
-export type RightTab = 'customers' | 'emails' | 'tasks'
+export type RightTab = 'customers' | 'emails' | 'log' | 'tasks'
 
 export const $rightTab = atom<RightTab>('tasks')

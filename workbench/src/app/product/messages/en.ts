@@ -69,7 +69,9 @@ export const en: ProductText = {
   },
   conversation: {
     failed: 'Dora could not finish this one. Say it again, or try a little later.',
-    sinceLastVisit: 'Since you last looked'
+    sinceLastVisit: 'Since you last looked',
+    resumeOne: 'Dora will carry on when this job finishes',
+    resumeMany: 'Dora will carry on when the {n} jobs finish'
   },
   steps: {
     count: '{n} steps',
@@ -87,7 +89,49 @@ export const en: ProductText = {
     inPanel: 'Reply under “Waiting for you” on the right',
     missing: 'This item no longer exists.'
   },
-  tabs: { tasks: 'Tasks', customers: 'Customers', emails: 'Emails' },
+  tabs: { tasks: 'Tasks', customers: 'Customers', emails: 'Emails', log: 'Log' },
+  log: {
+    previous: 'Previous day',
+    next: 'Next day',
+    today: 'Today',
+    yesterday: 'Yesterday',
+    day: '{day}/{month}',
+    jobsDone: 'Jobs done',
+    summary: 'Daily summary',
+    summaryLater: "Today's summary will be ready at {time}.",
+    noSummary: 'No summary for this day.',
+    readAll: 'Read in full',
+    entries: 'How the day went',
+    empty: 'Nothing was recorded this day.',
+    failed: 'The log cannot be read right now.',
+    sent: { first: 'First email sent', follow_up: 'Follow-up sent', reply: 'Replied to customer' },
+    job: 'Job started',
+    question: 'Asked you',
+    resolved: 'Decided',
+    cancelled: 'Withdrawn',
+    report: 'Report',
+    followUps: '{n} follow-ups due',
+    rounds: '{n} times',
+    roundsUntil: '{n} times, until {clock}'
+  },
+  settings: {
+    open: 'Settings',
+    language: 'Language',
+    languageHint: 'The workbench and Dora both use this language with you.',
+    review: 'Daily report time',
+    reviewHint: "Dora writes the day's summary at this time (Hong Kong time) every day.",
+    materials: 'Company and product materials',
+    materialsHint: 'What Dora works from. View only here.',
+    noMaterials: 'No materials yet.',
+    updated: 'Updated {time}',
+    about: 'About',
+    product: 'Dealora digital employee',
+    productHint: 'Dora is your business development employee: she finds customers, researches them, writes and follows up, and asks you about what matters.',
+    timeZone: 'All times are Hong Kong time.',
+    saving: 'Saving',
+    failed: 'Could not save. Please try again.'
+  },
+  languageName: { 'zh-hant': '繁體中文', zh: '简体中文', en: 'English' },
   tasks: {
     running: 'In progress',
     upcoming: 'Coming up',

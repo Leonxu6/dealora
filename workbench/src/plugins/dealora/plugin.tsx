@@ -12,7 +12,6 @@
 
 import {
   type HermesPlugin,
-  host,
   PANES_AREA,
   SIDEBAR_NAV_PREFS_AREA,
   type SidebarNavPrefsContribution,
@@ -21,51 +20,19 @@ import {
   type TranscriptDirectiveContribution
 } from '@hermes/plugin-sdk'
 
-import { EMPLOYEE_PROFILE, useOverview } from './api'
+import { useOverview } from './api'
+import { openEmployeeChat } from './employee-chat'
 import { TaskDirective } from './task-card'
 import { Workbench } from './workbench'
 
-interface SessionRow {
-  id: string
-  resolved_id?: null | string
-}
-
 let openedThisLoad = false
 
-/** The workbench has no session list: open the employee's own conversation (its
- *  canonical Bot Chat, identified by title) once per window load. */
-async function openEmployeeChat(): Promise<void> {
-  if (openedThisLoad) {
-    return
-  }
-
-  openedThisLoad = true
-
-  for (let attempt = 0; attempt < 30; attempt++) {
-    try {
-      const res = await host.requestProfile<{ sessions?: SessionRow[] }>(EMPLOYEE_PROFILE, 'session.list', {
-        title: 'Bot Chat',
-        include_hidden: true,
-        limit: 1
-      })
-
-      const row = res.sessions?.[0]
-
-      if (row) {
-        await host.openSession(row.resolved_id || row.id, {
-          awaitHydration: true,
-          forceResume: true,
-          intent: 'main',
-          profile: EMPLOYEE_PROFILE,
-          workspaceMode: 'bots'
-        })
-      }
-
-      return
-    } catch {
-      // The gateway socket is still connecting: try again shortly.
-      await new Promise(resolve => window.setTimeout(resolve, 1500))
-    }
+/** The workbench has no session list: open the employee's own conversation
+ *  once per window load. */
+function openEmployeeChatOnce(): void {
+  if (!openedThisLoad) {
+    openedThisLoad = true
+    void openEmployeeChat()
   }
 }
 
@@ -95,7 +62,7 @@ const plugin: HermesPlugin = {
   description: '把桌面端变成一个 AI 销售员工的工作台：任务、客户、邮件、上下文，以及对话里的子任务卡片。',
   defaultEnabled: true,
   register(ctx) {
-    void openEmployeeChat()
+    openEmployeeChatOnce()
 
     ctx.registerMany([
       {

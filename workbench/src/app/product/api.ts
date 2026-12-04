@@ -165,6 +165,49 @@ export interface CustomerDetail {
   decisions: Decision[]
 }
 
+/** What happened in one Hong Kong day, as the log tab lists it. */
+export interface DayLogEntry {
+  at: string
+  kind: 'boss' | 'followUp' | 'job' | 'jobDone' | 'question' | 'reply' | 'report' | 'routine' | 'sent' | 'settled'
+  /** The boss's own words. */
+  text?: string
+  email?: { id: number; kind: string; subject: string }
+  company?: { id: number; name: null | string } | null
+  job?: JobSummary
+  /** The job a report is about. */
+  job_id?: null | string
+  decision?: { id: number; status: string; title: string }
+  report?: { id: number; kind: ReportKind; title: string }
+  /** How many follow-ups fell due, or how many routine rounds were folded into this line. */
+  count?: number
+  /** The last of the folded routine rounds. */
+  until?: string
+}
+
+export interface DayLog {
+  day: string
+  today: boolean
+  previous: null | string
+  next: null | string
+  numbers: Board['today'] & { jobs_done: number; jobs_stopped: number }
+  entries: DayLogEntry[]
+  summary: Pick<Report, 'body' | 'created_at' | 'id' | 'kind' | 'title'> | null
+  review_time: string
+}
+
+export interface ProductSettings {
+  language: string
+  languages: string[]
+  review_time: string
+}
+
+export interface Material {
+  name: string
+  title: string
+  text: string
+  updated_at: string
+}
+
 const key = (...parts: unknown[]) => ['dealora-product', EMPLOYEE_PROFILE, ...parts]
 
 // The employee works in the gateway, away from this window, and nothing pushes
@@ -233,6 +276,40 @@ export const useDecision = (id: number) =>
     queryFn: () => call<{ decision: Decision }>('decision', { id }).then(r => r.decision),
     refetchInterval: 15_000,
     retry: false
+  })
+
+/** One day of the log (`null` is today). Today keeps filling in; a past day is settled. */
+export const useDayLog = (day: null | string) =>
+  useQuery({
+    queryKey: key('day-log', day ?? 'today'),
+    queryFn: () => call<DayLog>('day_log', day ? { day } : {}),
+    refetchInterval: query => (query.state.data?.today === false ? false : 15_000),
+    retry: false
+  })
+
+// The settings live on the employee's side (she reads the language too); a
+// slow refresh picks up a change made somewhere other than this window.
+export const useSettings = () =>
+  useQuery({ queryKey: key('settings'), queryFn: () => call<ProductSettings>('settings'), refetchInterval: 60_000 })
+
+/** Change a setting; the stored settings come back and replace the cached ones. */
+export function useSaveSettings(): (patch: Partial<Pick<ProductSettings, 'language' | 'review_time'>>) => Promise<ProductSettings> {
+  const client = useQueryClient()
+
+  return async patch => {
+    const saved = await call<ProductSettings>('settings_set', patch)
+    client.setQueryData(key('settings'), saved)
+    void client.invalidateQueries({ queryKey: key('day-log') })
+
+    return saved
+  }
+}
+
+export const useMaterials = () =>
+  useQuery({
+    queryKey: key('materials'),
+    queryFn: () => call<{ files: Material[] }>('materials').then(r => r.files),
+    staleTime: 60_000
   })
 
 export function useRefreshBoard(): () => void {

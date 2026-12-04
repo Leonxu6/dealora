@@ -1,4 +1,5 @@
 import { useStore } from '@nanostores/react'
+import type { FC } from 'react'
 
 import { TextTab, TextTabMeta } from '@/components/ui/text-tab'
 
@@ -9,15 +10,24 @@ import { useProductText } from '../messages'
 import { CustomersTab } from './customers-tab'
 import { Decisions } from './decisions'
 import { EmailsTab } from './emails-tab'
+import { LogTab } from './log-tab'
 import { TasksTab } from './tasks-tab'
 
-const TABS: RightTab[] = ['tasks', 'customers', 'emails']
+const TABS: RightTab[] = ['tasks', 'customers', 'emails', 'log']
+
+const BODIES: Record<RightTab, FC> = {
+  tasks: TasksTab,
+  customers: CustomersTab,
+  emails: EmailsTab,
+  log: LogTab
+}
 
 /** Her work, beside the conversation: what waits for the boss on top, then the lists. */
 export function RightPanel() {
   const text = useProductText()
   const tab = useStore($rightTab)
   const { data: board } = useBoard()
+  const Body = BODIES[tab]
 
   return (
     <aside className="flex w-[22rem] shrink-0 flex-col border-l border-(--ui-stroke-tertiary) bg-(--ui-sidebar-surface-background)">
@@ -34,7 +44,7 @@ export function RightPanel() {
         ))}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {tab === 'tasks' ? <TasksTab /> : tab === 'customers' ? <CustomersTab /> : <EmailsTab />}
+        <Body />
       </div>
     </aside>
   )

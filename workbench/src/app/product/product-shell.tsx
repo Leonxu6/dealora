@@ -10,9 +10,11 @@ import { declineApprovals } from './decline-approvals'
 import { DetailPanel } from './detail/detail-panel'
 import { openDetail } from './detail/store'
 import { EmployeeColumn } from './employee-column'
+import { useLanguageFromSettings } from './language-sync'
 import { trackVisits } from './last-visit'
 import { ensureEmployeeChat } from './open-employee-chat'
 import { RightPanel } from './right-panel'
+import { useStayInConversation } from './stay-in-conversation'
 import { TopLine } from './top-line'
 
 /**
@@ -37,6 +39,8 @@ export function ProductShell() {
 
   useEffect(() => declineApprovals(), [])
   useEffect(() => trackVisits(), [])
+  useLanguageFromSettings()
+  useStayInConversation()
 
   // A job card in the conversation asks for its job by event (plugins cannot import the shell).
   useEffect(() => {

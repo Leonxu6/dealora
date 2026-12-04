@@ -2,13 +2,15 @@ import { useStore } from '@nanostores/react'
 
 import { SidebarPanelLabel } from '@/app/shell/sidebar-label'
 import { Badge } from '@/components/ui/badge'
+import { RowButton } from '@/components/ui/row-button'
+import { Settings } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { avatarColor, botAppearance, BotFace } from '@/plugins/hermes-bots/avatar'
 import { $botMeta, botMetaKey, useRoster } from '@/plugins/hermes-bots/data'
 import { displayName } from '@/plugins/hermes-bots/labels'
 
 import { EMPLOYEE_PROFILE, useBoard } from './api'
-import { closeDetail } from './detail/store'
+import { closeDetail, openDetail } from './detail/store'
 import { employeeStatus } from './labels'
 import { $unseenCount } from './last-visit'
 import { fill, useProductText } from './messages'
@@ -76,6 +78,16 @@ export function EmployeeColumn() {
             </Badge>
           )}
         </button>
+      </div>
+      <div className="mt-auto px-1.5 pb-2">
+        <RowButton
+          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[0.8125rem] text-(--ui-text-secondary) transition-colors hover:bg-(--chrome-action-hover) hover:text-(--ui-text-primary) hover:transition-none"
+          data-product-settings-entry=""
+          onClick={() => openDetail({ kind: 'settings', id: 'settings' })}
+        >
+          <Settings className="size-4 shrink-0" />
+          {text.settings.open}
+        </RowButton>
       </div>
     </aside>
   )

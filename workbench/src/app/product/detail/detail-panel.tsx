@@ -4,6 +4,9 @@ import { useEffect } from 'react'
 import { CustomerDetail } from './customer-detail'
 import { EmailDetail } from './email-detail'
 import { JobDetail } from './job-detail'
+import { MaterialDetail } from './material-detail'
+import { ReportDetail } from './report-detail'
+import { SettingsDetail } from './settings-detail'
 import { $detailStack, closeDetail, type DetailItem } from './store'
 
 const TYPING = 'input, textarea, select, [contenteditable="true"], [contenteditable=""]'
@@ -18,6 +21,15 @@ function DetailBody({ canGoBack, item }: { canGoBack: boolean; item: DetailItem 
 
     case 'job':
       return <JobDetail canGoBack={canGoBack} id={item.id} />
+
+    case 'material':
+      return <MaterialDetail canGoBack={canGoBack} name={item.id} />
+
+    case 'report':
+      return <ReportDetail canGoBack={canGoBack} id={item.id} />
+
+    case 'settings':
+      return <SettingsDetail canGoBack={canGoBack} />
   }
 }
 

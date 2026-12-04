@@ -24,6 +24,143 @@ index f4c072ed89..393d7092f8 100644
    light: {
      display: 'Hermes Light',
      kebab: 'hermes-light',
+diff --git a/apps/desktop/src/app/chat/composer/context-menu.tsx b/apps/desktop/src/app/chat/composer/context-menu.tsx
+index e9773b38e4..cf91f02567 100644
+--- a/apps/desktop/src/app/chat/composer/context-menu.tsx
++++ b/apps/desktop/src/app/chat/composer/context-menu.tsx
+@@ -25,6 +25,7 @@ import type { ChatBarState } from './types'
+ const SNIPPET_KEYS = ['codeReview', 'implementationPlan', 'explainThis']
+ 
+ export function ContextMenu({
++  attachOnly = false,
+   state,
+   onInsertText,
+   onOpenUrlDialog,
+@@ -35,6 +36,7 @@ export function ContextMenu({
+ }: ContextMenuProps) {
+   const { t } = useI18n()
+   const c = t.composer
++  const label = attachOnly ? c.attachLabel : state.tools.label
+   // Prompt snippets used to be a Radix submenu. That submenu didn't open
+   // reliably when the parent menu was positioned at the bottom of the
+   // window (composer "+" anchor), so we promoted it to a real Dialog —
+@@ -47,10 +49,10 @@ export function ContextMenu({
+   return (
+     <>
+       <DropdownMenu>
+-        <Tip label={state.tools.label} placement="control">
++        <Tip label={label} placement="control">
+           <DropdownMenuTrigger asChild>
+             <Button
+-              aria-label={state.tools.label}
++              aria-label={label}
+               className={cn(
+                 GHOST_ICON_BTN,
+                 'data-[state=open]:bg-(--chrome-action-hover) data-[state=open]:text-foreground'
+@@ -71,48 +73,55 @@ export function ContextMenu({
+           <ContextMenuItem disabled={!onPickFiles} icon={FileText} onSelect={onPickFiles}>
+             {c.files}
+           </ContextMenuItem>
+-          <ContextMenuItem disabled={!onPickFolders} icon={FolderOpen} onSelect={onPickFolders}>
+-            {c.folder}
+-          </ContextMenuItem>
++          {!attachOnly && (
++            <ContextMenuItem disabled={!onPickFolders} icon={FolderOpen} onSelect={onPickFolders}>
++              {c.folder}
++            </ContextMenuItem>
++          )}
+           <ContextMenuItem disabled={!onPickImages} icon={ImageIcon} onSelect={onPickImages}>
+             {c.images}
+           </ContextMenuItem>
+-          <ContextMenuItem
+-            disabled={!onPasteClipboardImage}
+-            icon={Clipboard}
+-            onSelect={onPasteClipboardImage ? () => void onPasteClipboardImage() : undefined}
+-          >
+-            {c.pasteImage}
+-          </ContextMenuItem>
+-          <ContextMenuItem icon={Link} onSelect={onOpenUrlDialog}>
+-            {c.url}
+-          </ContextMenuItem>
+-
+-          <DropdownMenuSeparator />
+-
+-          <ContextMenuItem icon={MessageSquareText} onSelect={() => setSnippetsOpen(true)}>
+-            {c.promptSnippets}
+-          </ContextMenuItem>
+-
+-          {attachmentProviders.length > 0 && <DropdownMenuSeparator />}
+-          {attachmentProviders.map(provider => (
+-            <DropdownMenuItem
+-              className="text-[length:var(--conversation-tool-font-size)] focus:bg-(--ui-bg-tertiary)"
+-              key={provider.key}
+-              onSelect={() => void provider.run({ insertText: onInsertText })}
+-            >
+-              <Codicon name={provider.icon ?? 'plug'} size="0.875rem" />
+-              <span>{provider.label}</span>
+-            </DropdownMenuItem>
+-          ))}
+-
+-          <DropdownMenuSeparator />
+-
+-          <div className="px-2 py-1 text-[0.7rem] text-muted-foreground/80">
+-            {c.tipPre}
+-            <Kbd size="sm">@</Kbd>
+-            {c.tipPost}
+-          </div>
++          {/* The product shell attaches files and pictures to this conversation; the rest is the developer view's. */}
++          {!attachOnly && (
++            <>
++              <ContextMenuItem
++                disabled={!onPasteClipboardImage}
++                icon={Clipboard}
++                onSelect={onPasteClipboardImage ? () => void onPasteClipboardImage() : undefined}
++              >
++                {c.pasteImage}
++              </ContextMenuItem>
++              <ContextMenuItem icon={Link} onSelect={onOpenUrlDialog}>
++                {c.url}
++              </ContextMenuItem>
++
++              <DropdownMenuSeparator />
++
++              <ContextMenuItem icon={MessageSquareText} onSelect={() => setSnippetsOpen(true)}>
++                {c.promptSnippets}
++              </ContextMenuItem>
++
++              {attachmentProviders.length > 0 && <DropdownMenuSeparator />}
++              {attachmentProviders.map(provider => (
++                <DropdownMenuItem
++                  className="text-[length:var(--conversation-tool-font-size)] focus:bg-(--ui-bg-tertiary)"
++                  key={provider.key}
++                  onSelect={() => void provider.run({ insertText: onInsertText })}
++                >
++                  <Codicon name={provider.icon ?? 'plug'} size="0.875rem" />
++                  <span>{provider.label}</span>
++                </DropdownMenuItem>
++              ))}
++
++              <DropdownMenuSeparator />
++
++              <div className="px-2 py-1 text-[0.7rem] text-muted-foreground/80">
++                {c.tipPre}
++                <Kbd size="sm">@</Kbd>
++                {c.tipPost}
++              </div>
++            </>
++          )}
+         </DropdownMenuContent>
+       </DropdownMenu>
+ 
+@@ -185,6 +194,8 @@ interface ContextMenuItemProps {
+ }
+ 
+ interface ContextMenuProps {
++  /** Files and pictures only, labelled "Attach" (the product shell). */
++  attachOnly?: boolean
+   onInsertText: (text: string) => void
+   onOpenUrlDialog: () => void
+   onPasteClipboardImage?: (opts?: { silent?: boolean }) => Promise<boolean> | void
 diff --git a/apps/desktop/src/app/chat/composer/controls.tsx b/apps/desktop/src/app/chat/composer/controls.tsx
 index 357b23c7cf..9650402b6b 100644
 --- a/apps/desktop/src/app/chat/composer/controls.tsx
@@ -46,8 +183,31 @@ index 357b23c7cf..9650402b6b 100644
    // Steer is just send: a payload keeps the Send affordance mid-turn (it answers
    // a waiting card). Stop only when the composer is empty and a turn is running.
    const showStop = busy && !hasComposerPayload
+diff --git a/apps/desktop/src/app/chat/composer/hooks/use-composer-trigger.ts b/apps/desktop/src/app/chat/composer/hooks/use-composer-trigger.ts
+index 21b6b89a3c..cac36c8fe4 100644
+--- a/apps/desktop/src/app/chat/composer/hooks/use-composer-trigger.ts
++++ b/apps/desktop/src/app/chat/composer/hooks/use-composer-trigger.ts
+@@ -3,6 +3,7 @@ import { type MutableRefObject, type RefObject, useCallback, useEffect, useRef,
+ 
+ import { hermesDirectiveFormatter } from '@/components/assistant-ui/directive-text'
+ import { desktopSlashCommandArgumentMode } from '@/lib/desktop-slash-commands'
++import { isProductShell } from '@/store/windows'
+ 
+ import {
+   COMPLETION_ACTIONS,
+@@ -187,7 +188,9 @@ export function useComposerTrigger({
+ 
+     const before = textBeforeCaret(editor)
+     const typed = detectTrigger(before ?? composerPlainText(editor))
+-    const found = slashOff && typed?.kind === '/' ? null : typed
++    // The product shell offers neither commands nor file references.
++    const off = isProductShell() ? typed?.kind === '/' || typed?.kind === '@' : slashOff && typed?.kind === '/'
++    const found = off ? null : typed
+ 
+     // A text-only command has no completion screen once its prose begins. Mixed
+     // commands such as /goal stay live so their finite subcommands can still be
 diff --git a/apps/desktop/src/app/chat/composer/index.tsx b/apps/desktop/src/app/chat/composer/index.tsx
-index 0d8b897107..46ffab783c 100644
+index 0d8b897107..c1af0ca0d6 100644
 --- a/apps/desktop/src/app/chat/composer/index.tsx
 +++ b/apps/desktop/src/app/chat/composer/index.tsx
 @@ -13,6 +13,7 @@ import {
@@ -85,7 +245,15 @@ index 0d8b897107..46ffab783c 100644
  
    // Trigger / completion engine: @// detection, the adapter-driven item list,
    // popover selection, and chip insertion. The keydown nav block below consumes
-@@ -1173,8 +1178,8 @@ export function ChatBar({
+@@ -1142,6 +1147,7 @@ export function ChatBar({
+ 
+   const contextMenu = (
+     <ContextMenu
++      attachOnly={productShell}
+       onInsertText={insertText}
+       onOpenUrlDialog={openUrlDialog}
+       onPasteClipboardImage={onPasteClipboardImage}
+@@ -1173,8 +1179,8 @@ export function ChatBar({
        disabled={controlsDisabled(disabled, backendTransition)}
        foldVoice={foldVoice}
        hasComposerPayload={hasComposerPayload}
@@ -96,6 +264,33 @@ index 0d8b897107..46ffab783c 100644
        onDictate={dictate}
        onQueue={() => {
          // Queueing clears the draft too, so the list over it closes with it.
+diff --git a/apps/desktop/src/app/chat/composer/status-stack/index.tsx b/apps/desktop/src/app/chat/composer/status-stack/index.tsx
+index 754b1c9ec5..22055795c0 100644
+--- a/apps/desktop/src/app/chat/composer/status-stack/index.tsx
++++ b/apps/desktop/src/app/chat/composer/status-stack/index.tsx
+@@ -38,7 +38,7 @@ import { $sessionControlBySession, refreshSessionControl } from '@/store/session
+ import { $sharedMetricsConsent, sharedMetricsOfferPending } from '@/store/shared-metrics'
+ import { $threadScrolledUpBySession } from '@/store/thread-scroll'
+ import { $retainedTodosBySession } from '@/store/todos'
+-import { openSessionInNewWindow } from '@/store/windows'
++import { isProductShell, openSessionInNewWindow } from '@/store/windows'
+ 
+ import { PreviewStatusRow } from './preview-row'
+ import { SessionControlSections } from './session-control'
+@@ -349,6 +349,13 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
+     sections.push({ key: 'preview', node: <div className="status-artifacts">{previewRows}</div> })
+   }
+ 
++  // The product shell keeps only the boss's own queued messages here. Her work
++  // shows as jobs beside the conversation; the rest (sub-agent sessions, her
++  // to-do list, processes, previews, account strips) is the developer view's.
++  if (isProductShell()) {
++    sections.splice(0, sections.length, ...sections.filter(section => section.key === 'queue'))
++  }
++
+   // Micro actions are the TOP-MOST thing in the whole overlay lane — above the
+   // status card, above the billing wall, above everything. They're the only
+   // rows up here you press instead of read, so nothing may ever stack on top
 diff --git a/apps/desktop/src/app/chat/index.tsx b/apps/desktop/src/app/chat/index.tsx
 index 564656a05e..206d4f02e3 100644
 --- a/apps/desktop/src/app/chat/index.tsx
@@ -140,7 +335,7 @@ index 564656a05e..206d4f02e3 100644
                  freshDraftKey={freshDraftKey}
                  gateway={gateway}
 diff --git a/apps/desktop/src/app/contrib/controller.tsx b/apps/desktop/src/app/contrib/controller.tsx
-index 0db32f91d2..660b155d2a 100644
+index 0db32f91d2..7ae7fb48fc 100644
 --- a/apps/desktop/src/app/contrib/controller.tsx
 +++ b/apps/desktop/src/app/contrib/controller.tsx
 @@ -95,7 +95,7 @@ import { watchSessionPins } from '@/store/session-pin-sync'
@@ -152,7 +347,7 @@ index 0db32f91d2..660b155d2a 100644
  
  import { BrowserPopoutShell } from '../chat/browser-popout-shell'
  import type { SessionDragPayload } from '../chat/composer/inline-refs'
-@@ -114,13 +114,15 @@ import {
+@@ -114,6 +114,8 @@ import {
  import { AppContextMenu } from '../context-menu/app-context-menu'
  import { usePresenceRoute } from '../hooks/use-presence-route'
  import { HudShell } from '../hud/hud-shell'
@@ -161,23 +356,6 @@ index 0db32f91d2..660b155d2a 100644
  import { $terminalTakeover, setTerminalTakeover } from '../right-sidebar/store'
  import { terminalPaletteToggle } from '../right-sidebar/terminal/reveal-focus'
  import { $workspaceIsPage, WORKSPACE_PAGE_HEADER_AREA } from '../routes'
- import { Butterbar } from '../shell/butterbar'
- import { TermsButterbar } from '../shell/terms-butterbar'
- 
--import { BASIC_TREE, DEFAULT_TREE, registerLayoutPresets } from './layout-presets'
-+import { DEALORA_TREE, registerLayoutPresets } from './layout-presets'
- import { bindLayoutSides } from './layout-sides'
- import { FilesPane, LogsPane, ReviewPaneContent } from './panes'
- import { PluginPreviewConsentDialog } from './plugin-preview-consent-dialog'
-@@ -446,7 +448,7 @@ registry.registerMany([
- 
- registerLayoutPresets()
- 
--declareDefaultTree(DEFAULT_TREE, BASIC_TREE)
-+declareDefaultTree(DEALORA_TREE, DEALORA_TREE)
- 
- // Bundled plugins load AFTER core, so a same-id contribution from a plugin
- // deliberately overrides the core default (last writer wins). Third-party
 @@ -787,6 +789,7 @@ export function ContribController() {
    const statusbarVisible = useStore($statusbarVisible)
  
@@ -204,7 +382,7 @@ index 0db32f91d2..660b155d2a 100644
      <SidebarProvider
        className="h-full min-h-0 flex-col bg-background"
 diff --git a/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.ts b/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.ts
-index 6d744fe215..7390f2608e 100644
+index 6d744fe215..97c783737c 100644
 --- a/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.ts
 +++ b/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.ts
 @@ -43,7 +43,7 @@ import { $botChatScopes, $sessionTiles, storedSessionIdForRuntimeId } from '@/st
@@ -216,20 +394,27 @@ index 6d744fe215..7390f2608e 100644
  import type { SessionInfo } from '@/types/hermes'
  
  import { requestComposerFocus, requestComposerInsert } from '../../chat/composer/focus'
-@@ -95,7 +95,11 @@ export function useDesktopIntegrations({
+@@ -95,10 +95,15 @@ export function useDesktopIntegrations({
    // statusbar version pill and the update toasts. Also honors the main
    // process's "open updates" menu request.
    useEffect(() => {
 -    startUpdatePoller()
-+    // The product shell never talks about Hermes versions or updates.
+-    // Background MCP health: HTTP/SSE servers only (never spawns stdio),
+-    // notifies on transitions into needs-auth/error with a Sign in action.
+-    startMcpHealthChecker()
++    // The product shell never talks about Hermes versions or updates, nor
++    // about the connectors' health (those notices open the stock pages).
 +    if (!isProductShell()) {
 +      startUpdatePoller()
++      // Background MCP health: HTTP/SSE servers only (never spawns stdio),
++      // notifies on transitions into needs-auth/error with a Sign in action.
++      startMcpHealthChecker()
 +    }
 +
-     // Background MCP health: HTTP/SSE servers only (never spawns stdio),
-     // notifies on transitions into needs-auth/error with a Sign in action.
-     startMcpHealthChecker()
-@@ -134,7 +138,8 @@ export function useDesktopIntegrations({
+     // The native "Check for Updates…" menu item lives in the app menu next to
+     // "About Hermes" — it is the OS-standard affordance for updating THIS app,
+     // so it always opens the client overlay. Inheriting the connection-mode
+@@ -134,7 +139,8 @@ export function useDesktopIntegrations({
      // remembered-route/remembered-session restore, which lands it back on the
      // very session Window 1 has open (#74948). Connections' source
      // restoration already skips peers for the same reason.
@@ -268,6 +453,31 @@ index f66c0faef2..cf2833f1d3 100644
      { id: 'sidebar-left', title: 'Sidebar left', order: 0, tree: BASIC_TREE, resting: BASIC_RESTING, tier: 'simple' },
      {
        id: 'sidebar-right',
+diff --git a/apps/desktop/src/app/contrib/wiring-effects.ts b/apps/desktop/src/app/contrib/wiring-effects.ts
+index 12327cc562..e078163ac6 100644
+--- a/apps/desktop/src/app/contrib/wiring-effects.ts
++++ b/apps/desktop/src/app/contrib/wiring-effects.ts
+@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
+ import type { NavigateFunction } from 'react-router'
+ 
+ import { $freshSessionRequest, refreshActiveProfile } from '@/store/profile'
++import { isProductShell } from '@/store/windows'
+ 
+ import { resetProjectTreeState } from '../right-sidebar/files/use-project-tree'
+ import { SETTINGS_ROUTE } from '../routes'
+@@ -64,7 +65,11 @@ export function useFreshSessionRequest(startFreshSessionDraft: (options: { prese
+     }
+ 
+     lastFreshRef.current = freshSessionRequest
+-    startFreshSessionDraft({ preserveProfileSwitch: true })
++
++    // The product shell has one conversation: it reopens hers instead (app/product/stay-in-conversation).
++    if (!isProductShell()) {
++      startFreshSessionDraft({ preserveProfileSwitch: true })
++    }
+   }, [freshSessionRequest, startFreshSessionDraft])
+ }
+ 
 diff --git a/apps/desktop/src/app/contrib/wiring.tsx b/apps/desktop/src/app/contrib/wiring.tsx
 index be5d0e1207..55069e156d 100644
 --- a/apps/desktop/src/app/contrib/wiring.tsx
@@ -401,6 +611,134 @@ index be5d0e1207..55069e156d 100644
          <PersistentTerminal onAddSelectionToChat={composer.addTerminalSelectionAttachment} />
        )}
      </ContribWiringContext.Provider>
+diff --git a/apps/desktop/src/app/gateway/hooks/use-gateway-boot.ts b/apps/desktop/src/app/gateway/hooks/use-gateway-boot.ts
+index f886677726..2b00fafc49 100644
+--- a/apps/desktop/src/app/gateway/hooks/use-gateway-boot.ts
++++ b/apps/desktop/src/app/gateway/hooks/use-gateway-boot.ts
+@@ -117,7 +117,7 @@ import {
+   resetTileRuntimeBindings
+ } from '@/store/session-states'
+ import { warnIfTerminalBackendUnavailable } from '@/store/terminal-backend-warning'
+-import { isPeerInstanceWindow, windowProfileOverride } from '@/store/windows'
++import { isPeerInstanceWindow, isProductShell, windowProfileOverride } from '@/store/windows'
+ 
+ import { stashGatewaySurvivor, survivorIsStale, takeGatewaySurvivor } from './gateway-hmr-survivor'
+ import { notifyPrimaryReauth } from './primary-reauth-notice'
+@@ -706,7 +706,8 @@ export function useGatewayBoot({
+             reconnectFailingSince = Date.now()
+           }
+ 
+-          if (Date.now() - reconnectFailingSince >= RECONNECT_ESCALATE_AFTER_MS && !escalated) {
++          // The product shell's top line already says she is offline and retrying.
++          if (Date.now() - reconnectFailingSince >= RECONNECT_ESCALATE_AFTER_MS && !escalated && !isProductShell()) {
+             escalated = true
+             // Non-blocking: chat stays readable/draftable while we keep retrying.
+             // Settings / Gateway menu remain reachable without a modal lockout.
+diff --git a/apps/desktop/src/app/hooks/use-keybinds.ts b/apps/desktop/src/app/hooks/use-keybinds.ts
+index 36dd8040db..1e1c6f1274 100644
+--- a/apps/desktop/src/app/hooks/use-keybinds.ts
++++ b/apps/desktop/src/app/hooks/use-keybinds.ts
+@@ -89,7 +89,7 @@ import {
+ } from '@/store/session-switcher'
+ import { toggleStatusbarVisible } from '@/store/statusbar-prefs'
+ import { requestThreadPageScroll } from '@/store/thread-scroll'
+-import { openNewWindow } from '@/store/windows'
++import { isProductShell, openNewWindow } from '@/store/windows'
+ import { useTheme } from '@/themes/context'
+ 
+ import {
+@@ -136,6 +136,23 @@ type HandlerMap = Record<string, () => unknown>
+ 
+ const SWITCHER_MODIFIER_KEYS = new Set(['Alt', 'Control', 'Meta', 'Shift'])
+ 
++// The product shell keeps the boss in the one conversation: of the app's
++// shortcuts, only those that act inside it work there (focusing the message
++// box, scrolling, finding in the page). The message box's own keys (send, new
++// line, Escape to stop) are handled by the box and stay as they are.
++const PRODUCT_SHELL_ACTIONS = new Set([
++  'composer.focus',
++  'conversation.scrollPageDown',
++  'conversation.scrollPageUp',
++  'view.findInPage',
++  'view.findNext',
++  'view.findPrevious'
++])
++
++function allowedHere(actionId: string): boolean {
++  return !isProductShell() || PRODUCT_SHELL_ACTIONS.has(actionId)
++}
++
+ function hasWordEraseModifier(event: KeyboardEvent): boolean {
+   return IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey
+ }
+@@ -413,7 +430,7 @@ export function useKeybinds(deps: KeybindRuntimeDeps): void {
+   useEffect(
+     () =>
+       registerBuiltinActionRunner(actionId => {
+-        const handler = handlersRef.current[actionId]
++        const handler = allowedHere(actionId) ? handlersRef.current[actionId] : undefined
+ 
+         if (!handler) {
+           return false
+@@ -552,10 +569,11 @@ export function useKeybinds(deps: KeybindRuntimeDeps): void {
+         return
+       }
+ 
+-      const actionIds = $comboIndex.get().get(combo)
++      // A chord bound only to actions the product shell leaves out counts as unbound there.
++      const actionIds = $comboIndex.get().get(combo)?.filter(allowedHere)
+ 
+       // Unbound printable → type-to-focus. Bound chords (shift+n, …) win above.
+-      if (!actionIds) {
++      if (!actionIds?.length) {
+         const typeChar = typeToFocusChar(event)
+ 
+         if (typeChar && composerFocusKeysAllowed(event, 'type')) {
+diff --git a/apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/status.ts b/apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/status.ts
+index b08b2c686a..54016d1c8b 100644
+--- a/apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/status.ts
++++ b/apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/status.ts
+@@ -17,6 +17,7 @@ import { flashPetActivity, setPetActivity } from '@/store/pet'
+ import { clearAllPrompts } from '@/store/prompts'
+ import { setTurnStartedAt } from '@/store/session'
+ import { clearActiveSessionTodos } from '@/store/todos'
++import { isProductShell } from '@/store/windows'
+ 
+ import type { GatewayEventContext } from './types'
+ 
+@@ -43,7 +44,9 @@ function toastGatewayError(
+   toastMessage: string,
+   onScreen: boolean
+ ): void {
+-  if (onScreen && surface) {
++  // The product shell's conversation already says she did not finish; the
++  // server's own sentence is for the developer view.
++  if ((onScreen && surface) || isProductShell()) {
+     return
+   }
+ 
+diff --git a/apps/desktop/src/app/session/hooks/use-prompt-actions/index.ts b/apps/desktop/src/app/session/hooks/use-prompt-actions/index.ts
+index 7fd33251cf..09b693e404 100644
+--- a/apps/desktop/src/app/session/hooks/use-prompt-actions/index.ts
++++ b/apps/desktop/src/app/session/hooks/use-prompt-actions/index.ts
+@@ -46,6 +46,7 @@ import { pruneFinishedSessionSubagents } from '@/store/subagents'
+ import { runGatewayRestart } from '@/store/system-actions'
+ import { clearSessionTodos } from '@/store/todos'
+ import { setSessionDraftingTool } from '@/store/tool-drafting'
++import { isProductShell } from '@/store/windows'
+ 
+ import type {
+   ClientSessionState,
+@@ -699,7 +700,8 @@ export function usePromptActions({
+       const visibleText = sanitizeComposerInput(rawText).trim()
+       const attachments = options?.attachments ?? $composerAttachments.get()
+ 
+-      if (isSlashCommandText(visibleText)) {
++      // The product shell has no commands: what the boss types is a message to the employee.
++      if (isSlashCommandText(visibleText) && !isProductShell()) {
+         if (attachments.length) {
+           notify({
+             kind: 'warning',
 diff --git a/apps/desktop/src/components/assistant-ui/markdown-text.tsx b/apps/desktop/src/components/assistant-ui/markdown-text.tsx
 index 9f6383c226..57b85fa6a7 100644
 --- a/apps/desktop/src/components/assistant-ui/markdown-text.tsx
@@ -571,6 +909,35 @@ index 31fe6b5a9c..14671f54a6 100644
            {!renderEmpty && loadingIndicator}
            {!renderEmpty && clampToComposer && (
              <div
+diff --git a/apps/desktop/src/components/assistant-ui/thread/message-hover-time.tsx b/apps/desktop/src/components/assistant-ui/thread/message-hover-time.tsx
+index 2db3197768..639620a296 100644
+--- a/apps/desktop/src/components/assistant-ui/thread/message-hover-time.tsx
++++ b/apps/desktop/src/components/assistant-ui/thread/message-hover-time.tsx
+@@ -2,11 +2,13 @@ import { useAuiState } from '@assistant-ui/react'
+ import { useStore } from '@nanostores/react'
+ import type { FC } from 'react'
+ 
++import { ProductMessageTime } from '@/app/product/conversation/message-time'
+ import { Tip } from '@/components/ui/tooltip'
+ import { useI18n } from '@/i18n'
+ import { DAY, fmtFullDateTime, relativeTime } from '@/lib/time'
+ import { cn } from '@/lib/utils'
+ import { $displayTimestamps } from '@/store/display-timestamps'
++import { isProductShell } from '@/store/windows'
+ 
+ import { formatMessageTimestamp } from './timestamp'
+ 
+@@ -51,6 +53,10 @@ export const MessageHoverTime: FC<{ className?: string }> = ({ className }) => {
+     return null
+   }
+ 
++  if (isProductShell()) {
++    return <ProductMessageTime className={className} seconds={seconds} />
++  }
++
+   const date = new Date(seconds * 1000)
+ 
+   return (
 diff --git a/apps/desktop/src/components/assistant-ui/thread/message-parts.tsx b/apps/desktop/src/components/assistant-ui/thread/message-parts.tsx
 index 4d56c0e9f7..d4cdc47dfc 100644
 --- a/apps/desktop/src/components/assistant-ui/thread/message-parts.tsx
@@ -681,6 +1048,50 @@ index 4d56c0e9f7..d4cdc47dfc 100644
        timerKey={`reasoning:${messageId}:${startIndex}`}
        timestamp={timestamp}
      >
+diff --git a/apps/desktop/src/components/assistant-ui/thread/status.tsx b/apps/desktop/src/components/assistant-ui/thread/status.tsx
+index d9ebf1575f..bfa060062d 100644
+--- a/apps/desktop/src/components/assistant-ui/thread/status.tsx
++++ b/apps/desktop/src/components/assistant-ui/thread/status.tsx
+@@ -3,6 +3,7 @@ import { useStore } from '@nanostores/react'
+ import { type FC, type ReactNode, useEffect, useMemo, useState } from 'react'
+ 
+ import { useSessionView } from '@/app/chat/session-view'
++import { fill, productText } from '@/app/product/messages'
+ import { activitySignature, toolNarratesWait, TURN_QUIET_S } from '@/components/assistant-ui/thread/turn-activity'
+ import { toolPresentVerb } from '@/components/assistant-ui/tool/run-summary'
+ import { useElapsedSeconds } from '@/components/chat/activity-timer'
+@@ -22,6 +23,7 @@ import { parseModelLoadWait, sessionProviderWait } from '@/store/provider-wait'
+ import { $showReasoning } from '@/store/reasoning-disclosure'
+ import { $currentModel, $currentProvider } from '@/store/session'
+ import { type DraftingTool, sessionDraftingTool } from '@/store/tool-drafting'
++import { isProductShell } from '@/store/windows'
+ import type { LocalModelLoadProgress } from '@/types/hermes'
+ 
+ // A status line is scaffolding like any other — "Editing" while the model
+@@ -276,7 +278,7 @@ export const ResponseLoadingIndicator: FC = () => {
+ // The parent is idle while its delegated children work. Name that wait rather
+ // than echoing the child's CLI thinking spinner as if this thread were running.
+ export const BackgroundResumeNotice: FC = () => {
+-  const { t } = useI18n()
++  const { locale, t } = useI18n()
+   const view = useSessionView()
+   const sessionId = useStore(view.$runtimeId)
+   const busy = useStore(view.$busy)
+@@ -286,7 +288,13 @@ export const BackgroundResumeNotice: FC = () => {
+     return null
+   }
+ 
+-  const label = t.assistant.thread.resumeWhenBackgroundDone(resume.count)
++  const product = isProductShell() ? productText(locale).conversation : null
++
++  const label = product
++    ? resume.count === 1
++      ? product.resumeOne
++      : fill(product.resumeMany, { n: resume.count })
++    : t.assistant.thread.resumeWhenBackgroundDone(resume.count)
+ 
+   return (
+     <StatusRow className="pl-(--message-text-indent)" data-slot="aui_background-resume" label={label}>
 diff --git a/apps/desktop/src/components/assistant-ui/thread/system-message.tsx b/apps/desktop/src/components/assistant-ui/thread/system-message.tsx
 index 5cb3ea78c9..ff01cbfd20 100644
 --- a/apps/desktop/src/components/assistant-ui/thread/system-message.tsx
@@ -722,6 +1133,29 @@ index 5cb3ea78c9..ff01cbfd20 100644
    if (processResult || (typeof asyncResult === 'string' && asyncResult)) {
      return (
        <MessagePrimitive.Root
+diff --git a/apps/desktop/src/components/assistant-ui/thread/timeline.tsx b/apps/desktop/src/components/assistant-ui/thread/timeline.tsx
+index 07dbfd3581..dc9385a18a 100644
+--- a/apps/desktop/src/components/assistant-ui/thread/timeline.tsx
++++ b/apps/desktop/src/components/assistant-ui/thread/timeline.tsx
+@@ -8,6 +8,7 @@ import { useI18n } from '@/i18n'
+ import { triggerHaptic } from '@/lib/haptics'
+ import { useStoreSelector } from '@/lib/use-session-slice'
+ import { $hideThreadTimeline } from '@/store/thread-timeline'
++import { isProductShell } from '@/store/windows'
+ 
+ import { messageContentText } from './content'
+ import {
+@@ -35,7 +36,9 @@ export const ThreadTimeline: FC = () => {
+   const paneVisible = usePaneVisible()
+   const hidden = useStore($hideThreadTimeline)
+ 
+-  return paneVisible && !hidden ? <ActiveThreadTimeline /> : null
++  // The product shell has no rail: its previews are the stored user rows, and
++  // there those include what the system wrote to the employee.
++  return paneVisible && !hidden && !isProductShell() ? <ActiveThreadTimeline /> : null
+ }
+ 
+ const ActiveThreadTimeline: FC = () => {
 diff --git a/apps/desktop/src/components/assistant-ui/thread/user-message.tsx b/apps/desktop/src/components/assistant-ui/thread/user-message.tsx
 index 212dc273dd..b70f6b6482 100644
 --- a/apps/desktop/src/components/assistant-ui/thread/user-message.tsx
@@ -831,10 +1265,10 @@ index 75efbfd7e0..006d202cc5 100644
  function resolveCopy(personality?: string, seed?: number): IntroCopy {
    const personalityKey = normalizeKey(personality)
 diff --git a/apps/desktop/src/i18n/profile-provider.tsx b/apps/desktop/src/i18n/profile-provider.tsx
-index 21fbc0fa27..2f4efdf223 100644
+index 21fbc0fa27..03f393f4f4 100644
 --- a/apps/desktop/src/i18n/profile-provider.tsx
 +++ b/apps/desktop/src/i18n/profile-provider.tsx
-@@ -4,9 +4,11 @@ import { type ReactNode, useEffect } from 'react'
+@@ -4,12 +4,20 @@ import { type ReactNode, useEffect } from 'react'
  import { $gateway } from '@/store/gateway'
  import { $activeGatewayProfile } from '@/store/profile'
  import { $connection, $gatewayState } from '@/store/session'
@@ -843,10 +1277,19 @@ index 21fbc0fa27..2f4efdf223 100644
  import { syncBackendLocalePacks } from './backend-packs'
  import { I18nProvider } from './context'
 +import { productLocale } from './product-locale'
++import { registerProductWording } from './product-wording'
  import { unregisterAppLocaleSource } from './registry'
  import { $requestedLocale } from './runtime'
  
-@@ -27,6 +29,16 @@ export function ProfileI18nProvider({ children }: { children: ReactNode }) {
++// The product shell's own wording for the stock lines that can reach the boss.
++if (isProductShell()) {
++  registerProductWording()
++}
++
+ /** Keep gateway/store imports outside the shared i18n context's import graph. */
+ export function ProfileI18nProvider({ children }: { children: ReactNode }) {
+   const profile = useStore($activeGatewayProfile)
+@@ -27,6 +35,16 @@ export function ProfileI18nProvider({ children }: { children: ReactNode }) {
  
    useBackendLocalePacks(scopeKey)
  
@@ -876,18 +1319,29 @@ index e8ca720675..6621d7ecea 100644
        resumeWhenBackgroundDone: count =>
          count === 1 ? '背景工作完成後將自動繼續' : `${count} 個背景工作完成後將自動繼續`,
 diff --git a/apps/desktop/src/lib/boot-failure.test.ts b/apps/desktop/src/lib/boot-failure.test.ts
-index 6092caddd1..d4f80c03d8 100644
+index 6092caddd1..ca02c1bbb9 100644
 --- a/apps/desktop/src/lib/boot-failure.test.ts
 +++ b/apps/desktop/src/lib/boot-failure.test.ts
-@@ -98,7 +98,7 @@ it('shows the notice in an opaque secondary window', () => {
+@@ -38,7 +38,7 @@ it('shows a rejected loader’s cause and reloads only when the user clicks Relo
+   await bootRenderer(() => Promise.reject(error)).catch(error => showBootFailure(error, reload))
+ 
+   expect(console.error).toHaveBeenCalledWith('Hermes failed to load', error)
+-  expect(within(root).getByRole('heading', { level: 1 }).textContent).toBe('Hermes couldn’t load')
++  expect(within(root).getByRole('heading', { level: 1 }).textContent).toBe('Dealora couldn’t load')
+   expect(within(root).getByRole('alert').textContent).toContain(
+     'Part of the app didn’t load; reloading usually fixes it.'
+   )
+@@ -98,8 +98,8 @@ it('shows the notice in an opaque secondary window', () => {
  it('shows a decorative wordmark above the accessible heading without app CSS', () => {
    showBootFailure(new Error('CSS failed'), vi.fn())
  
 -  const wordmark = within(root).getByText('HERMES AGENT')
+-  const heading = within(root).getByRole('heading', { level: 1, name: 'Hermes couldn’t load' })
 +  const wordmark = within(root).getByText('DEALORA')
-   const heading = within(root).getByRole('heading', { level: 1, name: 'Hermes couldn’t load' })
++  const heading = within(root).getByRole('heading', { level: 1, name: 'Dealora couldn’t load' })
    const alert = within(root).getByRole('alert')
    expect(wordmark.tagName).toBe('P')
+   expect(wordmark.getAttribute('aria-hidden')).toBe('true')
 @@ -143,7 +143,7 @@ it('paints its own background and ink from the theme snapshot, whatever the page
    expect(notice.style.color).toBe(palette.foreground)
    expect(notice.style.position).toBe('fixed')
@@ -916,7 +1370,7 @@ index 6092caddd1..d4f80c03d8 100644
  
  it.each(['constructor', 'load', 'rejection'])('keeps recovery usable after a font %s failure', async failure => {
 diff --git a/apps/desktop/src/lib/boot-failure.ts b/apps/desktop/src/lib/boot-failure.ts
-index b5952ac168..75e86fb46f 100644
+index b5952ac168..09cdee481f 100644
 --- a/apps/desktop/src/lib/boot-failure.ts
 +++ b/apps/desktop/src/lib/boot-failure.ts
 @@ -76,7 +76,7 @@ export function showBootFailure(error: unknown, reload: () => void = () => locat
@@ -928,6 +1382,15 @@ index b5952ac168..75e86fb46f 100644
    wordmark.setAttribute('aria-hidden', 'true')
    Object.assign(wordmark.style, {
      color: palette?.accent ?? 'currentColor',
+@@ -91,7 +91,7 @@ export function showBootFailure(error: unknown, reload: () => void = () => locat
+ 
+   // English is intentional: i18n lives in the app graph that failed to load.
+   const heading = document.createElement('h1')
+-  heading.textContent = 'Hermes couldn’t load'
++  heading.textContent = 'Dealora couldn’t load'
+   heading.style.cssText = 'color: inherit; font-size: 1.125rem; font-weight: 600; margin: 0'
+ 
+   const message = document.createElement('p')
 diff --git a/apps/desktop/src/store/agent-notices.ts b/apps/desktop/src/store/agent-notices.ts
 index c875946032..1b3d6ff2a3 100644
 --- a/apps/desktop/src/store/agent-notices.ts
@@ -1016,37 +1479,90 @@ index b0a164b40c..7403d54151 100644
  )
  
  export function setInterfaceMode(mode: InterfaceMode) {
-diff --git a/apps/desktop/src/store/layout.ts b/apps/desktop/src/store/layout.ts
-index 22e10e9c09..d169e08f0e 100644
---- a/apps/desktop/src/store/layout.ts
-+++ b/apps/desktop/src/store/layout.ts
-@@ -83,12 +83,14 @@ export const FILES_PANE_ID = 'files'
-  *  path on disk, a live URL, or an id into the in-memory artifact registry. */
- export type RightRailTabId = `artifact:${string}` | `file:${string}` | `url:${string}`
+diff --git a/apps/desktop/src/store/native-notifications.ts b/apps/desktop/src/store/native-notifications.ts
+index 8a070c85e6..9396399d5a 100644
+--- a/apps/desktop/src/store/native-notifications.ts
++++ b/apps/desktop/src/store/native-notifications.ts
+@@ -20,6 +20,7 @@ import {
+ import { isSessionGone, isSessionGoneForBackgroundPolling, markSessionGone } from './runtime-gone'
+ import { $activeSessionId, ownerLookupSessionRows, sessionMatchesStoredId } from './session'
+ import { storedSessionIdForRuntimeId } from './session-states'
++import { isProductShell } from './windows'
  
--ensurePaneRegistered(CHAT_SIDEBAR_PANE_ID, { open: true })
--ensurePaneRegistered(FILE_BROWSER_PANE_ID, { open: false })
-+// Dealora: no session list by default (the employee's own chat opens by itself); the right
-+// side holds the workbench, so it starts open.
-+ensurePaneRegistered(CHAT_SIDEBAR_PANE_ID, { open: false })
-+ensurePaneRegistered(FILE_BROWSER_PANE_ID, { open: true })
+ export type { HermesOpenTarget }
  
- export const $sidebarOpen: ReadableAtom<boolean> = computed(
-   $paneStates,
--  states => states[CHAT_SIDEBAR_PANE_ID]?.open ?? true
-+  states => states[CHAT_SIDEBAR_PANE_ID]?.open ?? false
- )
+@@ -229,6 +230,12 @@ export interface NativeNotificationInput {
+ function nativeNotificationPasses({ global, kind, sessionId }: Pick<NativeNotificationInput, 'global' | 'kind' | 'sessionId'>) {
+   const prefs = $nativeNotifyPrefs.get()
  
- // The file tree's own toggle (⌘J), which doubles as the RIGHT side's collapse.
-@@ -96,7 +98,7 @@ export const $sidebarOpen: ReadableAtom<boolean> = computed(
- // it for the session.
- const $fileBrowserOpenPref: ReadableAtom<boolean> = computed(
-   $paneStates,
--  states => states[FILE_BROWSER_PANE_ID]?.open ?? false
-+  states => states[FILE_BROWSER_PANE_ID]?.open ?? true
- )
++  // The product shell has no system notifications yet: the employee finishes a
++  // turn every few minutes on her own, and the unread mark beside her says it.
++  if (isProductShell()) {
++    return false
++  }
++
+   return prefs.enabled && prefs.kinds[kind] && !withinNativeNotifyBaseline() && shouldFire(kind, sessionId, global)
+ }
  
- export const $fileBrowserOpen = modeBound('fileBrowserOpen', $fileBrowserOpenPref, open =>
+diff --git a/apps/desktop/src/store/notifications.ts b/apps/desktop/src/store/notifications.ts
+index d026f0d489..43595fd45e 100644
+--- a/apps/desktop/src/store/notifications.ts
++++ b/apps/desktop/src/store/notifications.ts
+@@ -6,6 +6,7 @@ import { servedByHermesCloud } from '@/lib/hermes-cloud-host'
+ import { isTimeoutError } from '@/lib/with-timeout'
+ import { type ErrorToastCategory, recordFriction } from '@/store/desktop-metrics'
+ import { requestBackendRestart, requestRoute } from '@/store/recovery-requests'
++import { isProductShell } from '@/store/windows'
+ 
+ export type NotificationKind = 'error' | 'warning' | 'info' | 'success'
+ 
+@@ -241,7 +242,10 @@ function summarizeErrorMessage(message: string, fallback: string) {
+   const rule = ERROR_SUMMARIES.find(r => r.test(message))
+ 
+   if (rule) {
+-    return { action: rule.action?.(message), category: rule.category, message: rule.summarize(message) }
++    // The product shell offers no way into settings, updates or a service restart.
++    const action = isProductShell() ? undefined : rule.action?.(message)
++
++    return { action, category: rule.category, message: rule.summarize(message) }
+   }
+ 
+   return {
+diff --git a/apps/desktop/src/store/updates.ts b/apps/desktop/src/store/updates.ts
+index a25f4d14c1..22d88d5af6 100644
+--- a/apps/desktop/src/store/updates.ts
++++ b/apps/desktop/src/store/updates.ts
+@@ -25,6 +25,7 @@ import { $connectionsRegistry, refreshConnectionsRegistry } from '@/store/connec
+ import { reconnectGateway } from '@/store/gateway-reconnect'
+ import { dismissNotification, notify } from '@/store/notifications'
+ import { $connection } from '@/store/session'
++import { isProductShell } from '@/store/windows'
+ import type { BackendUpdateCheckResponse, UpdateReceiptSummary } from '@/types/hermes'
+ 
+ /** Keyed per retired-channel revision: a new retirement (or a revision bump on
+@@ -186,6 +187,11 @@ function isInstallMethodToastSnoozed(): boolean {
+  * doesn't nag on every thread switch.
+  */
+ export function reportBackendContract(contract: number | undefined, protocol?: string): void {
++  // Versions and updates are the developer view's business, never the boss's.
++  if (isProductShell()) {
++    return
++  }
++
+   // A canonical gateway speaks exactly the protocol this build targets. An
+   // unknown explicit protocol must not fall back to a legacy version claim, so
+   // it reads as an out-of-date backend.
+@@ -260,6 +266,10 @@ export function reportBackendContract(contract: number | undefined, protocol?: s
+ }
+ 
+ export function reportInstallMethodWarning(message: string | undefined): void {
++  if (isProductShell()) {
++    return
++  }
++
+   if (!message) {
+     dismissNotification(INSTALL_METHOD_TOAST_ID)
+ 
 diff --git a/apps/desktop/src/store/windows.ts b/apps/desktop/src/store/windows.ts
 index d971c9c3c6..4525a896cb 100644
 --- a/apps/desktop/src/store/windows.ts

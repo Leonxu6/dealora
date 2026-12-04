@@ -69,7 +69,9 @@ export const zhHant = {
   },
   conversation: {
     failed: 'Dora 這次沒有完成。請再說一次，或稍後再試。',
-    sinceLastVisit: '你上次查看之後'
+    sinceLastVisit: '你上次查看之後',
+    resumeOne: '這項工作完成後，Dora 會接著處理',
+    resumeMany: '{n} 項工作完成後，Dora 會接著處理'
   },
   steps: {
     count: '{n} 步',
@@ -87,7 +89,49 @@ export const zhHant = {
     inPanel: '可在右方「待你決定」回覆',
     missing: '這則內容已不存在。'
   },
-  tabs: { tasks: '任務', customers: '客戶', emails: '郵件' },
+  tabs: { tasks: '任務', customers: '客戶', emails: '郵件', log: '日誌' },
+  log: {
+    previous: '前一天',
+    next: '後一天',
+    today: '今日',
+    yesterday: '昨日',
+    day: '{month}月{day}日',
+    jobsDone: '完成工作',
+    summary: '每日總結',
+    summaryLater: '今日的總結會在 {time} 寫好。',
+    noSummary: '這天沒有總結。',
+    readAll: '查看全文',
+    entries: '經過',
+    empty: '這天沒有記錄。',
+    failed: '暫時讀取不到日誌。',
+    sent: { first: '發出首封郵件', follow_up: '發出跟進郵件', reply: '回覆客戶' },
+    job: '派出工作',
+    question: '向你請示',
+    resolved: '已決定',
+    cancelled: '已撤回',
+    report: '匯報',
+    followUps: '{n} 項日程到期',
+    rounds: '{n} 次',
+    roundsUntil: '{n} 次，至 {clock}'
+  },
+  settings: {
+    open: '設定',
+    language: '語言',
+    languageHint: '介面和 Dora 對你說話都會用這種語言。',
+    review: '每日匯報時間',
+    reviewHint: 'Dora 每天在這個時間（香港時間）寫好當天的總結。',
+    materials: '公司和產品資料',
+    materialsHint: 'Dora 工作時參考的資料，在這裡只能查看。',
+    noMaterials: '還沒有資料。',
+    updated: '更新於 {time}',
+    about: '關於',
+    product: 'Dealora 數碼員工',
+    productHint: 'Dora 是你的業務開發員工：尋找客戶、調研、寫信跟進，重要的事向你請示。',
+    timeZone: '時間均以香港時間顯示。',
+    saving: '正在儲存',
+    failed: '儲存不成功，請再試一次。'
+  },
+  languageName: { 'zh-hant': '繁體中文', zh: '简体中文', en: 'English' },
   tasks: {
     running: '進行中',
     upcoming: '接下來',

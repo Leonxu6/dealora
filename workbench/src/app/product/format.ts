@@ -32,6 +32,35 @@ function dayOffset(date: Date, now: Date): number {
   return Math.round((a - b) / 86_400_000)
 }
 
+/** The Hong Kong clock time alone: 「14:05」 */
+export function clock(value?: null | string): string {
+  const date = parse(value)
+
+  return date ? clockFormat.format(date) : ''
+}
+
+/** The Hong Kong calendar day, as the log names days: 「2026-12-04」 */
+export function hongKongDay(date: Date = new Date()): string {
+  return dayFormat.format(date)
+}
+
+/** A day of the log in words: 「今日」「昨日」「12月3日」 */
+export function dayName(text: ProductText, day: string, now: Date = new Date()): string {
+  const today = hongKongDay(now)
+
+  if (day === today) {
+    return text.log.today
+  }
+
+  if (day === hongKongDay(new Date(Date.parse(`${today}T12:00:00+08:00`) - 86_400_000))) {
+    return text.log.yesterday
+  }
+
+  const [, month, date] = day.split('-').map(Number)
+
+  return fill(text.log.day, { month, day: date })
+}
+
 /** 「今日 14:05」「昨日 23:55」「12月3日 14:05」 */
 export function when(text: ProductText, value?: null | string, now: Date = new Date()): string {
   const date = parse(value)
