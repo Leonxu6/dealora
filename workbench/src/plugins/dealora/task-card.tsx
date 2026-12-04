@@ -8,7 +8,19 @@
 import { cn, Codicon, DisclosureCaret, GlyphSpinner, type TranscriptDirectiveProps } from '@hermes/plugin-sdk'
 import { useEffect, useRef, useState } from 'react'
 
-import { ago, call, type Card, cardStatusLabel, dur, hk, openCardSession, type ReasoningChunk, useCard } from './api'
+import {
+  ago,
+  call,
+  type Card,
+  cardStatusLabel,
+  dur,
+  epoch,
+  hk,
+  openCardSession,
+  type ReasoningChunk,
+  resultText,
+  useCard
+} from './api'
 
 const TONE: Record<string, string> = {
   running: 'var(--ui-accent, #6aa3ff)',
@@ -93,7 +105,7 @@ export function TaskCard({ cardId }: { cardId: string }) {
       : status === 'scheduled' && card.start_at
         ? `${hk(card.start_at)} 开始`
         : status === 'done' && card.started_at && card.completed_at
-          ? `用时 ${dur(card.completed_at - card.started_at)}`
+          ? `用时 ${dur(epoch(card.completed_at) - epoch(card.started_at))}`
           : ''
 
   return (
@@ -115,7 +127,6 @@ export function TaskCard({ cardId }: { cardId: string }) {
         <button
           className="min-w-0 flex-1 truncate text-left text-[0.8125rem] font-medium text-foreground hover:underline"
           onClick={() => openCardSession(card)}
-          title="在旁边打开这个子任务的完整过程"
           type="button"
         >
           {card.title}
@@ -148,8 +159,8 @@ export function TaskCard({ cardId }: { cardId: string }) {
             ) : (
               <div className="text-(--ui-text-quaternary)">正在思考…</div>
             )
-          ) : card.result ? (
-            <div className="whitespace-pre-wrap text-(--ui-text-secondary,inherit)">{card.result}</div>
+          ) : resultText(card.result) ? (
+            <div className="whitespace-pre-wrap text-(--ui-text-secondary,inherit)">{resultText(card.result)}</div>
           ) : (
             <div className={cn('text-(--ui-text-quaternary)')}>
               {status === 'scheduled' ? '等开始时间到了自动执行。' : status === 'ready' ? '排队中，空出位置就开始。' : '—'}

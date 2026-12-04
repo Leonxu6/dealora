@@ -4,7 +4,7 @@
  * data, except "reply as the buyer" (phase 1's simulated inbox).
  */
 
-import { Button, cn, Codicon, Tabs, TabsList, TabsTrigger, Textarea, useQueryClient } from '@hermes/plugin-sdk'
+import { Button, cn, Codicon, Tabs, TabsList, TabsTrigger, Textarea, Tip, useQueryClient } from '@hermes/plugin-sdk'
 import { type ReactNode, useMemo, useState } from 'react'
 
 import {
@@ -15,6 +15,7 @@ import {
   type Company,
   type Email,
   EMPLOYEE_PROFILE,
+  epoch,
   hk,
   openCardSession,
   type Stage,
@@ -46,19 +47,20 @@ function Section({ title, count, children }: { title: string; count?: number; ch
 }
 
 function Row({ children, onClick, title }: { children: ReactNode; onClick?: () => void; title?: string }) {
-  return (
+  const row = (
     <button
       className={cn(
         'flex w-full min-w-0 items-start gap-2 rounded-md px-1.5 py-1.5 text-left text-[0.8125rem]',
         onClick ? 'hover:bg-(--chrome-action-hover)' : 'cursor-default'
       )}
       onClick={onClick}
-      title={title}
       type="button"
     >
       {children}
     </button>
   )
+
+  return title ? <Tip label={title}>{row}</Tip> : row
 }
 
 function Empty({ children }: { children: ReactNode }) {
@@ -156,7 +158,7 @@ function TasksTab() {
 
   const by = (statuses: string[]) => tasks.filter(t => statuses.includes(t.status))
   const scheduled = by(['scheduled']).sort((a, b) => (a.start_at ?? '').localeCompare(b.start_at ?? ''))
-  const done = by(['done']).sort((a, b) => (b.completed_at ?? 0) - (a.completed_at ?? 0)).slice(0, 20)
+  const done = by(['done']).sort((a, b) => epoch(b.completed_at) - epoch(a.completed_at)).slice(0, 20)
   const stuck = by(['blocked', 'triage', 'review'])
 
   return (
@@ -192,6 +194,7 @@ const STAGE_TONE: Record<Stage, string> = {
   emailed: 'bg-violet-400',
   replied: 'bg-emerald-400',
   demo_booked: 'bg-emerald-600',
+  parked: 'bg-(--ui-text-quaternary)',
   closed: 'bg-(--ui-text-quaternary)'
 }
 

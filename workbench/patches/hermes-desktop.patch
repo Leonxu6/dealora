@@ -47,10 +47,18 @@ index 357b23c7cf..9650402b6b 100644
    // a waiting card). Stop only when the composer is empty and a turn is running.
    const showStop = busy && !hasComposerPayload
 diff --git a/apps/desktop/src/app/chat/composer/index.tsx b/apps/desktop/src/app/chat/composer/index.tsx
-index 0d8b897107..f5c5b5fb3c 100644
+index 0d8b897107..46ffab783c 100644
 --- a/apps/desktop/src/app/chat/composer/index.tsx
 +++ b/apps/desktop/src/app/chat/composer/index.tsx
-@@ -41,6 +41,7 @@ import { $botChatSessionIds, $sessionStates, $sessionTiles, isBotChatSession } f
+@@ -13,6 +13,7 @@ import {
+ import { useTourMarker } from '@/app/chat/tour-marker'
+ import type { GatewayRequester } from '@/app/contrib/types'
+ import { useHudComposerDrag } from '@/app/hud/composer-drag'
++import { useProductComposerPlaceholder } from '@/app/product/composer-placeholder'
+ import { useBusyInputMode } from '@/app/session/hooks/use-busy-input-mode'
+ import { composerFloatingStrip, composerInputBacking, composerSurfaceRing } from '@/components/chat/composer-dock'
+ import { useSetupChatView } from '@/components/onboarding/first-run/assembly'
+@@ -41,6 +42,7 @@ import { $botChatSessionIds, $sessionStates, $sessionTiles, isBotChatSession } f
  import { useForcedTextDirection } from '@/store/text-direction'
  import { $threadScrolledUpBySession } from '@/store/thread-scroll'
  import { $autoSpeakReplies } from '@/store/voice-prefs'
@@ -58,7 +66,7 @@ index 0d8b897107..f5c5b5fb3c 100644
  import { useTheme } from '@/themes'
  
  import { AttachmentList } from './attachments'
-@@ -243,6 +244,8 @@ export function ChatBar({
+@@ -243,6 +245,8 @@ export function ChatBar({
    // Once the intro has ended the onboarding chat is a normal chat again.
    const guidedChat = useSetupChatView()
    const chatOnboardingSolo = useStore($chatOnboardingSolo)
@@ -67,7 +75,17 @@ index 0d8b897107..f5c5b5fb3c 100644
    // The git row (branch / worktree / PR / review) is the coding instrument the
    // guide already hides; Simple mode hides it for the same reason, everywhere.
    const showsAdvancedChrome = useStore($showsAdvancedChrome)
-@@ -1173,8 +1176,8 @@ export function ChatBar({
+@@ -488,7 +492,8 @@ export function ChatBar({
+ 
+   // Resting / reconnecting / starting placeholder text, re-rolled only on a real
+   // conversation change.
+-  const placeholder = useComposerPlaceholder({ disabled, profile, reconnecting, sessionId })
++  const stockPlaceholder = useComposerPlaceholder({ disabled, profile, reconnecting, sessionId })
++  const placeholder = useProductComposerPlaceholder(disabled) ?? stockPlaceholder
+ 
+   // Trigger / completion engine: @// detection, the adapter-driven item list,
+   // popover selection, and chip insertion. The keydown nav block below consumes
+@@ -1173,8 +1178,8 @@ export function ChatBar({
        disabled={controlsDisabled(disabled, backendTransition)}
        foldVoice={foldVoice}
        hasComposerPayload={hasComposerPayload}
@@ -416,6 +434,46 @@ index 21fbc0fa27..2f4efdf223 100644
    return <I18nProvider scopeKey={scopeKey}>{children}</I18nProvider>
  }
  
+diff --git a/apps/desktop/src/lib/boot-failure.test.ts b/apps/desktop/src/lib/boot-failure.test.ts
+index 6092caddd1..d4f80c03d8 100644
+--- a/apps/desktop/src/lib/boot-failure.test.ts
++++ b/apps/desktop/src/lib/boot-failure.test.ts
+@@ -98,7 +98,7 @@ it('shows the notice in an opaque secondary window', () => {
+ it('shows a decorative wordmark above the accessible heading without app CSS', () => {
+   showBootFailure(new Error('CSS failed'), vi.fn())
+ 
+-  const wordmark = within(root).getByText('HERMES AGENT')
++  const wordmark = within(root).getByText('DEALORA')
+   const heading = within(root).getByRole('heading', { level: 1, name: 'Hermes couldn’t load' })
+   const alert = within(root).getByRole('alert')
+   expect(wordmark.tagName).toBe('P')
+@@ -143,7 +143,7 @@ it('paints its own background and ink from the theme snapshot, whatever the page
+   expect(notice.style.color).toBe(palette.foreground)
+   expect(notice.style.position).toBe('fixed')
+   expect(notice.style.inset).toBe('0px')
+-  expect(within(root).getByText('HERMES AGENT').style.color).toBe(palette.accent)
++  expect(within(root).getByText('DEALORA').style.color).toBe(palette.accent)
+   const button = within(root).getByRole('button', { name: 'Reload' })
+   expect(button.style.backgroundColor).toBe(palette.accent)
+   expect(button.style.color).toBe(palette.accentForeground)
+@@ -173,7 +173,7 @@ it.each([
+   expect(notice.style.backgroundColor).toBe('')
+   expect(notice.style.color).toBe('')
+   expect(notice.style.position).toBe('')
+-  expect(within(root).getByText('HERMES AGENT').style.color).toBe('currentcolor')
++  expect(within(root).getByText('DEALORA').style.color).toBe('currentcolor')
+   const button = within(root).getByRole('button', { name: 'Reload' })
+   expect(button.style.backgroundColor).toBe('transparent')
+   expect(button.style.color).toBe('inherit')
+@@ -213,7 +213,7 @@ it.each(['FontFace', 'document.fonts'])('shows recovery when %s is unavailable',
+   expect(() => showBootFailure(new Error('CSS failed'), vi.fn())).not.toThrow()
+   expect(FontFace).not.toHaveBeenCalled()
+   expect(add).not.toHaveBeenCalled()
+-  expect(within(root).getByText('HERMES AGENT').style.fontFamily).toContain('system-ui')
++  expect(within(root).getByText('DEALORA').style.fontFamily).toContain('system-ui')
+ })
+ 
+ it.each(['constructor', 'load', 'rejection'])('keeps recovery usable after a font %s failure', async failure => {
 diff --git a/apps/desktop/src/lib/boot-failure.ts b/apps/desktop/src/lib/boot-failure.ts
 index b5952ac168..75e86fb46f 100644
 --- a/apps/desktop/src/lib/boot-failure.ts

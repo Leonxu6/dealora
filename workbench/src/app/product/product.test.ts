@@ -1,0 +1,209 @@
+import { describe, expect, it } from 'vitest'
+
+import type { Board, JobSummary } from './api'
+import { boundedLinks, isPast, pageLabel, since, span, when } from './format'
+import { doingLabel, employeeStatus, jobReason, jobState, jobTitle, plainWords, statusLine } from './labels'
+import { fill, label, productText } from './messages'
+import { en } from './messages/en'
+import { zh } from './messages/zh'
+import { zhHant } from './messages/zh-hant'
+
+const text = zhHant
+
+const job = (over: Partial<JobSummary> = {}): JobSummary => ({
+  id: 't_1',
+  title: '調研 Acme（貿易）',
+  skill: 'research-company',
+  status: 'done',
+  company: { id: 1, name: 'Acme Ltd', slug: 'acme-ltd' },
+  created_at: '2026-12-04T10:00:00+08:00',
+  finished_at: '2026-12-04T10:02:00+08:00',
+  duration_ms: 120_000,
+  note: null,
+  ...over
+})
+
+const board = (over: Partial<Board> = {}): Board => ({
+  now: '2026-12-04T10:00:00+08:00',
+  employee: 'dora',
+  alive: true,
+  doing: null,
+  capped: false,
+  today: { companies_found: 0, researched: 0, emails_first: 0, emails_follow_up: 0, replies: 0, demos: 0 },
+  unhandled_emails: 0,
+  decisions: [],
+  boss_questions: [],
+  running: [],
+  upcoming: [],
+  recent: [],
+  ...over
+})
+
+const shape = (value: unknown): unknown =>
+  value && typeof value === 'object'
+    ? Object.fromEntries(
+        Object.entries(value)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([key, inner]) => [key, shape(inner)])
+      )
+    : typeof value
+
+describe('product wording', () => {
+  it('has the same entries and placeholders in every language', () => {
+    expect(shape(zh)).toEqual(shape(zhHant))
+    expect(shape(en)).toEqual(shape(zhHant))
+
+    const placeholders = (value: unknown): unknown =>
+      typeof value === 'string'
+        ? [...value.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort()
+        : Object.fromEntries(Object.entries(value as object).map(([key, inner]) => [key, placeholders(inner)]))
+
+    expect(placeholders(zh)).toEqual(placeholders(zhHant))
+    expect(placeholders(en)).toEqual(placeholders(zhHant))
+  })
+
+  it('never names the software it is built on', () => {
+    for (const catalog of [zhHant, zh, en]) {
+      expect(JSON.stringify(catalog)).not.toMatch(/hermes/i)
+    }
+  })
+
+  it('falls back to Traditional Chinese for a language the product does not offer', () => {
+    expect(productText('fr')).toBe(zhHant)
+    expect(productText('en')).toBe(en)
+  })
+
+  it('fills placeholders and tidies a sentence whose value is missing', () => {
+    expect(fill(text.action.search, { target: 'Acme 招聘' })).toBe('搜尋「Acme 招聘」')
+    expect(fill(text.action.customer_read, { company: null })).toBe('查看客戶資料')
+    expect(fill(text.action.email_send, { target: '' })).toBe('發出郵件')
+    // A colon that is part of the sentence stays when nothing is missing.
+    expect(fill(text.decisions.answerPrefix, { title: '價格' })).toBe('關於「價格」：')
+    expect(label(text.stage, 'emailed')).toBe('已發信')
+    expect(label(text.stage, 'brand_new_code')).toBe('brand_new_code')
+    expect(label(text.stage, null)).toBe('')
+  })
+})
+
+describe('labels', () => {
+  it('names a job by kind of work and customer, else by its goal', () => {
+    expect(jobTitle(text, job())).toBe('調研：Acme Ltd')
+    expect(jobTitle(text, job({ company: null }))).toBe('調研 Acme（貿易）')
+    expect(jobTitle(text, job({ skill: null, title: '做五家名單' }))).toBe('做五家名單')
+  })
+
+  it('shows three job states and gives a plain reason for an incomplete one', () => {
+    expect(jobState(job({ status: 'running' }))).toBe('running')
+    expect(jobState(job({ status: 'done' }))).toBe('done')
+
+    for (const status of ['partial', 'failed', 'lost'] as const) {
+      expect(jobState(job({ status }))).toBe('incomplete')
+      expect(jobReason(text, job({ status }))).not.toBe('')
+    }
+
+    expect(jobReason(text, job({ status: 'lost', note: '网关重启时它还在跑，已中断' }))).toBe('系統重新啟動時中斷')
+    expect(jobReason(text, job())).toBe('')
+  })
+
+  it('shows the plain word where an old record names a tool', () => {
+    expect(plainWords(text, 'web_search「香港 檢測化驗所」+ 官網')).toBe('網頁搜尋「香港 檢測化驗所」+ 官網')
+    expect(plainWords(text, 'HKRCA 会员名录 + 官网项目页')).toBe('HKRCA 会员名录 + 官网项目页')
+    expect(plainWords(text, null)).toBe('')
+  })
+
+  it('folds the ten system events into the seven things the boss is told', () => {
+    const doing = (origin: string, event_kind: null | string = null) =>
+      doingLabel(text, { origin, event_kind, since: '2026-12-04T10:00:00+08:00' })
+
+    expect(doing('boss')).toBe(text.top.doing.boss)
+    expect(doing('worker_result')).toBe(text.top.doing.workDone)
+    expect(doing('event', 'reply')).toBe(text.top.doing.reply)
+    expect(doing('event', 'agenda_due')).toBe(text.top.doing.followUp)
+    expect(doing('event', 'worker_problem')).toBe(text.top.doing.blocked)
+    expect(doing('event', 'daily_review')).toBe(text.top.doing.dailyReview)
+    expect(doing('event', 'boss_followup')).toBe(text.top.doing.boss)
+
+    for (const kind of ['idle', 'missing_next_step', 'prospects_low', 'onboarding']) {
+      expect(doing('event', kind)).toBe(text.top.doing.routine)
+    }
+
+    expect(doing('event', 'something_new')).toBe(text.top.doing.other)
+  })
+
+  it('says what she is doing in one line, and that she is offline when she cannot be reached', () => {
+    expect(employeeStatus(undefined, true)).toBe('offline')
+    expect(employeeStatus(board({ alive: false }), false)).toBe('offline')
+    expect(statusLine(text, board({ alive: false }), false)).toBe('Dora 目前離線')
+    expect(statusLine(text, undefined, true)).toBe('Dora 目前離線')
+    expect(statusLine(text, undefined, false)).toBe('')
+    expect(statusLine(text, board(), false)).toBe('待命中')
+    expect(statusLine(text, board({ capped: true }), false)).toBe(text.top.capped)
+
+    const busy = board({
+      doing: { origin: 'event', event_kind: 'reply', since: '2026-12-04T10:00:00+08:00' },
+      running: [job({ status: 'running' }), job({ id: 't_2', status: 'running' })]
+    })
+
+    expect(employeeStatus(busy, false)).toBe('working')
+    expect(statusLine(text, busy, false)).toBe('正在處理客戶回信 · 同時進行 2 項工作')
+  })
+})
+
+describe('times', () => {
+  const now = new Date('2026-12-04T15:30:00+08:00')
+
+  it('reads a time against today, on Hong Kong time', () => {
+    expect(when(text, '2026-12-04T14:05:00+08:00', now)).toBe('今日 14:05')
+    expect(when(text, '2026-12-03T23:55:00+08:00', now)).toBe('昨日 23:55')
+    expect(when(text, '2026-12-05T09:30:00+08:00', now)).toBe('明日 09:30')
+    expect(when(text, '2026-11-29T08:00:00+08:00', now)).toBe('11月29日 08:00')
+    expect(when(text, '2025-12-31T08:00:00+08:00', now)).toBe('2025年12月31日 08:00')
+    // Stored in another offset, still shown as Hong Kong time.
+    expect(when(text, '2026-12-04T03:42:50-08:00', now)).toBe('今日 19:42')
+    expect(when(en, '2026-12-03T23:55:00+08:00', now)).toBe('Yesterday 23:55')
+    expect(when(text, null, now)).toBe('')
+    expect(when(text, 'not a time', now)).toBe('')
+  })
+
+  it('gives a length of time in its largest whole unit', () => {
+    expect(span(text, 45_000)).toBe('45 秒')
+    expect(span(text, 12 * 60_000)).toBe('12 分鐘')
+    expect(span(text, 3 * 3_600_000 + 59 * 60_000)).toBe('3 小時')
+    expect(span(text, 50 * 3_600_000)).toBe('2 天')
+    expect(since(text, '2026-12-04T13:30:00+08:00', now)).toBe('2 小時')
+    expect(isPast('2026-12-04T15:00:00+08:00', now)).toBe(true)
+    expect(isPast('2026-12-04T16:00:00+08:00', now)).toBe(false)
+  })
+
+  it('shortens a web address to the site and the page', () => {
+    expect(pageLabel('https://www.itc.gov.hk/en/quality/hkas/doc/scopes/311.pdf')).toEqual({
+      host: 'itc.gov.hk',
+      path: '/en/quality/hkas/doc/scopes/311.pdf'
+    })
+    expect(pageLabel('https://lumenlab.example/')).toEqual({ host: 'lumenlab.example', path: '' })
+    expect(pageLabel('not a url')).toEqual({ host: 'not a url', path: '' })
+  })
+})
+
+describe('stored notes', () => {
+  it('ends a web address where its Latin text ends, so it stays a working link', () => {
+    expect(boundedLinks('官網 https://lumenlab.example｜公開郵箱 info@lumenlab.example')).toBe(
+      '官網 <https://lumenlab.example>｜公開郵箱 info@lumenlab.example'
+    )
+    expect(boundedLinks('見 https://a.com/x。')).toBe('見 <https://a.com/x>。')
+    expect(boundedLinks('（https://a.com/x)，之後')).toBe('（<https://a.com/x>)，之後')
+    expect(boundedLinks('https://en.wikipedia.org/wiki/A_(b)，')).toBe('<https://en.wikipedia.org/wiki/A_(b)>，')
+  })
+
+  it('leaves alone an address that already ends cleanly, is already a link, or sits in code', () => {
+    for (const text of [
+      'https://a.com/x 之後',
+      '[官網](https://a.com/x)，之後',
+      '<https://a.com/x>，之後',
+      '用 `https://a.com/x｜y` 抓取',
+      '```\ncurl https://a.com/x｜y\n```'
+    ]) {
+      expect(boundedLinks(text)).toBe(text)
+    }
+  })
+})

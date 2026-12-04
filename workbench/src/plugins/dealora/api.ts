@@ -8,9 +8,26 @@ import { host, useQuery } from '@hermes/plugin-sdk'
 /** The employee this workbench watches. One employee per workbench in phase 1. */
 export const EMPLOYEE_PROFILE = 'dora'
 
-export type Stage = 'new' | 'researched' | 'needs_contact' | 'emailed' | 'replied' | 'demo_booked' | 'closed'
+export type Stage =
+  | 'new'
+  | 'researched'
+  | 'needs_contact'
+  | 'emailed'
+  | 'replied'
+  | 'demo_booked'
+  | 'parked'
+  | 'closed'
 
-export const STAGES: Stage[] = ['new', 'researched', 'needs_contact', 'emailed', 'replied', 'demo_booked', 'closed']
+export const STAGES: Stage[] = [
+  'new',
+  'researched',
+  'needs_contact',
+  'emailed',
+  'replied',
+  'demo_booked',
+  'parked',
+  'closed'
+]
 
 export const STAGE_LABEL: Record<Stage, string> = {
   new: '待调研',
@@ -19,6 +36,7 @@ export const STAGE_LABEL: Record<Stage, string> = {
   emailed: '已发信',
   replied: '已回复',
   demo_booked: '约到演示',
+  parked: '暂时搁置',
   closed: '结案'
 }
 
@@ -35,7 +53,7 @@ export interface Overview {
   }
   unhandled_emails: number
   employee: string
-  spend_today?: { usd: number; sessions: number } | null
+  spend_today?: { usd: number; spent_cny?: number; cap_cny?: number; capped?: boolean } | null
 }
 
 export interface Company {
@@ -92,7 +110,7 @@ export interface CompanyDetail {
   company: Company
   history: CompanyEvent[]
   emails: Email[]
-  open_tasks: { card_id: string; kind: string; due_at?: string | null; status: string }[]
+  agenda?: { id: number; title: string; kind: string; due_at: string; status: string }[]
   notes: string | null
 }
 
@@ -102,10 +120,11 @@ export interface Card {
   body?: string | null
   status: string
   priority: number
-  created_at?: number | null
-  started_at?: number | null
-  completed_at?: number | null
-  result?: string | null
+  created_at?: number | string | null
+  started_at?: number | string | null
+  completed_at?: number | string | null
+  /** A work order's result is the sub-agent's structured answer; older cards carry plain text. */
+  result?: Record<string, unknown> | string | null
   skills?: string[] | null
   consecutive_failures?: number
   last_failure_error?: string | null
@@ -180,7 +199,18 @@ export const useCard = (cardId: string) => {
 }
 
 /** Open a card's worker session beside the main conversation (Desktop's own transcript view). */
+/** Asks the product shell to show a job in its detail panel (the shell listens for it). */
+export const OPEN_JOB_EVENT = 'dealora:open-job'
+
 export function openCardSession(card: Card): void {
+  // The product shell keeps the boss in the one conversation: a job opens as a
+  // read-only view beside it, never as the sub-agent's own session.
+  if (document.documentElement.hasAttribute('data-product-shell')) {
+    window.dispatchEvent(new CustomEvent(OPEN_JOB_EVENT, { detail: { id: card.id } }))
+
+    return
+  }
+
   const sessionId = card.sessions[card.sessions.length - 1]
 
   if (!sessionId) {
@@ -225,12 +255,40 @@ export function hk(iso?: string | null): string {
   })
 }
 
-export function ago(epochSeconds?: number | null): string {
-  if (!epochSeconds) {
+/** Seconds since the epoch, from either form the plugin has used for times (epoch seconds, ISO string). */
+export function epoch(value?: number | string | null): number {
+  if (!value) {
+    return 0
+  }
+
+  if (typeof value === 'number') {
+    return value
+  }
+
+  const ms = Date.parse(value)
+
+  return Number.isNaN(ms) ? 0 : ms / 1000
+}
+
+export function ago(time?: number | string | null): string {
+  const seconds = epoch(time)
+
+  return seconds ? dur(Date.now() / 1000 - seconds) : ''
+}
+
+/** The readable part of a card's result. */
+export function resultText(result: Card['result']): string {
+  if (!result) {
     return ''
   }
 
-  return dur(Date.now() / 1000 - epochSeconds)
+  if (typeof result === 'string') {
+    return result
+  }
+
+  return [result.found, result.did, result.next_step_suggestion]
+    .filter((part): part is string => typeof part === 'string' && part.trim() !== '')
+    .join('\n\n')
 }
 
 export function dur(seconds: number): string {
