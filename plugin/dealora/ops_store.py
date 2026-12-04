@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS work_orders (
     company_id     INTEGER REFERENCES companies(id),
     skill          TEXT,
     goal           TEXT NOT NULL,
+    title          TEXT,                -- a short name for the boss, written by the employee
     brief          TEXT NOT NULL,       -- goal and context exactly as the employee wrote them
     status         TEXT NOT NULL DEFAULT 'running',  -- running / done / partial / failed / lost
     delegation_id  TEXT,
@@ -83,6 +84,7 @@ CREATE TABLE IF NOT EXISTS work_orders (
     acknowledged   INTEGER NOT NULL DEFAULT 0,       -- the result reached the main session
     problem_event  INTEGER,             -- inbox event raised about it, if any
     note           TEXT,
+    reason         TEXT,                -- why it did not complete: not_dispatched / stopped_early / bad_format / restart
     created_at     TEXT NOT NULL,
     finished_at    TEXT,
     duration_ms    INTEGER
@@ -101,9 +103,26 @@ CREATE TABLE IF NOT EXISTS decisions (
     answer       TEXT,
     source       TEXT NOT NULL DEFAULT 'dora',       -- dora / system
     created_at   TEXT NOT NULL,
-    resolved_at  TEXT
+    resolved_at  TEXT,
+    recommendation TEXT,                -- which option she would take, and why
+    deadline       TEXT,                -- when she needs the answer by
+    default_action TEXT,                -- what she does if nobody answers by then
+    expired_event  INTEGER              -- the inbox event that told her the deadline passed
 );
 CREATE INDEX IF NOT EXISTS idx_decisions_status ON decisions(status, id);
+
+CREATE TABLE IF NOT EXISTS reports (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind          TEXT NOT NULL,        -- notice / completion / daily / weekly
+    title         TEXT NOT NULL,        -- the conclusion, in one line
+    body          TEXT NOT NULL,
+    company_id    INTEGER REFERENCES companies(id),
+    work_order_id TEXT,
+    turn_id       TEXT,
+    delivered     TEXT,                 -- JSON: which channels it went out on
+    created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_reports_created ON reports(created_at);
 
 CREATE TABLE IF NOT EXISTS boss_questions (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -141,6 +160,23 @@ CREATE TABLE IF NOT EXISTS spend_days (
     updated_at   TEXT NOT NULL
 );
 """
+
+# Columns added after a table first shipped: created on a fresh database by the schema above,
+# added to an existing one by ensure_columns().
+ADDED_COLUMNS: dict[str, dict[str, str]] = {
+    "work_orders": {"title": "TEXT", "reason": "TEXT"},
+    "decisions": {"recommendation": "TEXT", "deadline": "TEXT", "default_action": "TEXT",
+                  "expired_event": "INTEGER"},
+}
+
+
+def ensure_columns(db: sqlite3.Connection) -> None:
+    for table, columns in ADDED_COLUMNS.items():
+        have = {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
+        for name, kind in columns.items():
+            if name not in have:
+                db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+
 
 # A company in one of these stages is being worked and must always have a next step.
 ACTIVE_STAGES = ("researched", "needs_contact", "emailed", "replied", "demo_booked")
@@ -198,6 +234,13 @@ class OpsMixin:
         with self.connect() as db:
             db.execute("INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                        (key, str(value)))
+
+    def setting_get(self, key: str) -> str | None:
+        """A setting changed from the workbench (language, daily report time); None when untouched."""
+        return self.meta_get(f"setting.{key}")
+
+    def setting_set(self, key: str, value: Any) -> None:
+        self.meta_set(f"setting.{key}", value)
 
     def instance_id(self) -> str:
         """A random id for this database, so delivery ids never repeat across a restored copy."""
@@ -458,16 +501,18 @@ class OpsMixin:
     # ---------- work orders ----------
 
     def work_order_add(self, goal: str, brief: str, *, company_id: int | None = None, skill: str | None = None,
-                       parent_turn: str | None = None) -> dict[str, Any]:
+                       parent_turn: str | None = None, title: str | None = None) -> dict[str, Any]:
         order_id = "t_" + uuid.uuid4().hex[:8]
         with self.connect() as db:
-            db.execute("INSERT INTO work_orders (id, company_id, skill, goal, brief, parent_turn, created_at)"
-                       " VALUES (?, ?, ?, ?, ?, ?, ?)", (order_id, company_id, skill, goal, brief, parent_turn, _now()))
+            db.execute("INSERT INTO work_orders (id, company_id, skill, goal, title, brief, parent_turn, created_at)"
+                       " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                       (order_id, company_id, skill, goal, title, brief, parent_turn, _now()))
             return _row(db.execute("SELECT * FROM work_orders WHERE id = ?", (order_id,)).fetchone())
 
     def work_order_update(self, order_id: str, **fields: Any) -> dict[str, Any] | None:
         allowed = {"status", "delegation_id", "child_session", "child_subagent", "result", "result_raw", "tools",
-                   "acknowledged", "problem_event", "note", "finished_at", "duration_ms", "company_id"}
+                   "acknowledged", "problem_event", "note", "finished_at", "duration_ms", "company_id",
+                   "title", "reason"}
         cols = {k: (_json(v) if k in ("result", "tools") and not isinstance(v, (str, type(None))) else v)
                 for k, v in fields.items() if k in allowed}
         with self.connect() as db:
@@ -552,22 +597,45 @@ class OpsMixin:
             if row is None:
                 return None
             db.execute("UPDATE work_orders SET status = 'running', finished_at = NULL, acknowledged = 0,"
-                       " problem_event = NULL WHERE id = ?", (row["id"],))
+                       " problem_event = NULL, reason = NULL WHERE id = ?", (row["id"],))
         return self.work_order_get(row["id"])
 
     # ---------- decisions ----------
 
     def decision_add(self, title: str, detail: str | None = None, *, company_id: int | None = None,
-                     options: list[str] | None = None, source: str = "dora") -> dict[str, Any]:
+                     options: list[str] | None = None, source: str = "dora", recommendation: str | None = None,
+                     deadline: str | None = None, default_action: str | None = None) -> dict[str, Any]:
         with self.connect() as db:
             row = db.execute("SELECT * FROM decisions WHERE status = 'pending' AND title = ? AND company_id IS ?",
                              (title.strip(), company_id)).fetchone()
             if row:
                 return {**_row(row, "options"), "already_exists": True}
-            cur = db.execute("INSERT INTO decisions (title, detail, company_id, options, source, created_at)"
-                             " VALUES (?, ?, ?, ?, ?, ?)",
-                             (title.strip(), detail, company_id, _json(options), source, _now()))
+            cur = db.execute("INSERT INTO decisions (title, detail, company_id, options, source, created_at,"
+                             " recommendation, deadline, default_action) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                             (title.strip(), detail, company_id, _json(options), source, _now(),
+                              recommendation, deadline, default_action))
             return _row(db.execute("SELECT * FROM decisions WHERE id = ?", (cur.lastrowid,)).fetchone(), "options")
+
+    def decision_get(self, decision_id: int) -> dict[str, Any] | None:
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT d.*, c.name AS company_name, c.slug AS company_slug FROM decisions d"
+                " LEFT JOIN companies c ON c.id = d.company_id WHERE d.id = ?", (decision_id,)).fetchone()
+        return _row(row, "options")
+
+    def decisions_past_deadline(self, now_iso: str) -> list[dict[str, Any]]:
+        """Pending decisions whose deadline has passed and that she has not been told about yet."""
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT d.*, c.name AS company_name, c.slug AS company_slug FROM decisions d"
+                " LEFT JOIN companies c ON c.id = d.company_id WHERE d.status = 'pending'"
+                " AND d.deadline IS NOT NULL AND d.deadline <= ? AND d.expired_event IS NULL ORDER BY d.deadline",
+                (now_iso,)).fetchall()
+        return [_row(r, "options") for r in rows]
+
+    def decision_mark_expired(self, decision_id: int, inbox_id: int) -> None:
+        with self.connect() as db:
+            db.execute("UPDATE decisions SET expired_event = ? WHERE id = ?", (inbox_id, decision_id))
 
     def decision_resolve(self, decision_id: int, answer: str, status: str = "resolved") -> dict[str, Any] | None:
         with self.connect() as db:
@@ -585,6 +653,44 @@ class OpsMixin:
         with self.connect() as db:
             rows = db.execute(sql + " ORDER BY d.id DESC LIMIT ?", (*args, limit)).fetchall()
         return [_row(r, "options") for r in rows]
+
+    # ---------- reports to the boss ----------
+
+    def report_add(self, kind: str, title: str, body: str, *, company_id: int | None = None,
+                   work_order_id: str | None = None, turn_id: str | None = None) -> dict[str, Any]:
+        with self.connect() as db:
+            cur = db.execute("INSERT INTO reports (kind, title, body, company_id, work_order_id, turn_id, created_at)"
+                             " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                             (kind, title.strip(), body.strip(), company_id, work_order_id, turn_id, _now()))
+            report_id = cur.lastrowid
+        return self.report_get(report_id)
+
+    def report_get(self, report_id: int) -> dict[str, Any] | None:
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT r.*, c.name AS company_name, c.slug AS company_slug FROM reports r"
+                " LEFT JOIN companies c ON c.id = r.company_id WHERE r.id = ?", (report_id,)).fetchone()
+        return _row(row, "delivered")
+
+    def report_delivered(self, report_id: int, channels: list[str]) -> None:
+        with self.connect() as db:
+            db.execute("UPDATE reports SET delivered = ? WHERE id = ?", (_json(channels), report_id))
+
+    def report_list(self, kind: str | None = None, since: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        sql = ("SELECT r.*, c.name AS company_name, c.slug AS company_slug FROM reports r"
+               " LEFT JOIN companies c ON c.id = r.company_id")
+        where, args = [], []
+        if kind:
+            where.append("r.kind = ?")
+            args.append(kind)
+        if since:
+            where.append("r.created_at >= ?")
+            args.append(since)
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        with self.connect() as db:
+            rows = db.execute(sql + " ORDER BY r.id DESC LIMIT ?", (*args, limit)).fetchall()
+        return [_row(r, "delivered") for r in rows]
 
     # ---------- boss questions ----------
 

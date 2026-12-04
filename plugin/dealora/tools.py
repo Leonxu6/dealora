@@ -11,7 +11,7 @@ import math
 from datetime import datetime, timedelta
 from typing import Any
 
-from . import core
+from . import core, notifier, schemas
 from .core import json_out, store
 from .store import DuplicateEmail
 
@@ -22,7 +22,8 @@ ORDER_STATUSES = ("running", "done", "partial", "failed", "lost")
 DECISION_STATUSES = ("pending", "resolved", "cancelled")
 _CLOSED_WORDS = {"done": "做完了", "cancelled": "取消了"}
 
-NEXT_DECISION_ASKED = "已记下。在对话里告诉老板一次，然后继续做别的事，不要停下来等。"
+NEXT_DECISION_ASKED = "已送到老板的工作台。对话里不用把内容再说一遍；继续做别的事，不要停下来等。到期没人回答，系统会提醒你按预设做法去办。"
+NEXT_REPORTED = "已送到老板的工作台。对话里不用把内容再说一遍。"
 NEXT_DECISION_RESOLVED = "已记下老板的决定。现在按这个决定去执行；关联的公司记得留好下一步。"
 NEXT_ANSWER_LATER = "已记下。先把手头的事做完，这一轮结束后系统会提醒你回答老板。"
 
@@ -429,7 +430,9 @@ def _options(value: Any) -> list[str] | None:
 def _decision(row: dict[str, Any]) -> dict[str, Any]:
     row = _named(row)
     return {"id": row["id"], "title": row["title"], "detail": row.get("detail"), "company": row.get("company_name"),
-            "company_slug": row.get("company_slug"), "options": row.get("options"), "status": row["status"],
+            "company_slug": row.get("company_slug"), "options": row.get("options"),
+            "recommendation": row.get("recommendation"), "deadline": row.get("deadline"),
+            "default_action": row.get("default_action"), "status": row["status"],
             "answer": row.get("answer"), "created_at": row["created_at"], "resolved_at": row.get("resolved_at")}
 
 
@@ -437,14 +440,50 @@ def _decision(row: dict[str, Any]) -> dict[str, Any]:
 def decision_ask(args: dict, **kwargs: Any) -> str:
     title, detail = _text(args, "title"), _text(args, "detail")
     if not title or not detail:
-        raise ValueError("title 和 detail 都必填：要老板决定什么，以及背景和你的建议")
+        raise ValueError("title 和 detail 都必填：要老板决定什么，以及背景")
+    options = _options(args.get("options")) or []
+    recommendation, default_action = _text(args, "recommendation"), _text(args, "default_action")
+    missing = [name for name, ok in (("options（至少两个可选的方案）", len(options) >= 2),
+                                     ("recommendation（你的建议）", bool(recommendation)),
+                                     ("default_action（到期没人回答时你会怎么做）", bool(default_action))) if not ok]
+    if missing:
+        raise ValueError("每条请示都要带齐四样，这次缺：" + "、".join(missing))
+    try:
+        deadline = _when({"due_at": args.get("deadline_at"), "in_hours": args.get("deadline_in_hours")})
+    except ValueError as exc:
+        raise ValueError(str(exc).replace("due_at", "deadline_at").replace("in_hours", "deadline_in_hours")
+                         .replace("日程要排在将来", "期限要定在将来")) from None
     company = _optional_company(args)
-    row = store().decision_add(title, detail, company_id=company["id"] if company else None,
-                               options=_options(args.get("options")), source="dora")
+    row = store().decision_add(title, detail, company_id=company["id"] if company else None, options=options,
+                               source="dora", recommendation=recommendation, deadline=core.iso(deadline),
+                               default_action=default_action)
     out: dict[str, Any] = {"decision_id": row["id"], "next": NEXT_DECISION_ASKED}
     if row.get("already_exists"):
-        out["note"] = f"这件事已经记过了（#{row['id']}，还在等老板决定），没有重复记录"
+        out["note"] = "这件事已经请示过了，老板还没回答，没有重复记录"
     return json_out(**out)
+
+
+@_guard
+def report_to_boss(args: dict, **kwargs: Any) -> str:
+    kind, title, body = _text(args, "kind"), _text(args, "title"), _text(args, "body")
+    if kind not in schemas.REPORT_KINDS:
+        raise ValueError("kind 只能是 notice（即时通报）、completion（完成汇报）、daily（每日汇报）、weekly（每周汇报）")
+    if not title or not body:
+        raise ValueError("title 和 body 都必填：结论一句话，以及正文")
+    s = store()
+    company = _optional_company(args)
+    # A daily or weekly report covers many jobs: only a notice or a completion report is about one.
+    order_id = (_text(args, "work_order") or None) if kind in ("notice", "completion") else None
+    order = s.work_order_get(order_id) if order_id else None
+    if order_id and not order:
+        raise KeyError(f"没有编号 {order_id} 的工作；不是针对某一项工作的汇报就不要写 work_order")
+    if order and company is None and order.get("company_id"):
+        company = s.get_company(order["company_id"])
+    turn = s.turn_running()
+    report = s.report_add(kind, title, body, company_id=company["id"] if company else None,
+                          work_order_id=order_id, turn_id=turn["turn_id"] if turn else None)
+    notifier.send(s, report)
+    return json_out(report_id=report["id"], next=NEXT_REPORTED)
 
 
 @_guard
@@ -551,6 +590,7 @@ HANDLERS = {
     "decision_ask": decision_ask,
     "decision_resolve": decision_resolve,
     "decision_list": decision_list,
+    "report_to_boss": report_to_boss,
     "answer_later": answer_later,
     "work_order_list": work_order_list,
     "work_order_get": work_order_get,

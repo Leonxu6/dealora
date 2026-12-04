@@ -56,6 +56,9 @@ class FakeBridge:
     def main_session_id(self, home):
         return self.session
 
+    def current_main_session(self, home, known):
+        return known or self.session
+
     def total_cost_usd(self, home):
         return self.cost
 

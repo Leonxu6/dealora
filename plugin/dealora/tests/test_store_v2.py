@@ -35,14 +35,14 @@ def test_v1_database_upgrades_without_losing_rows(tmp_path):
     db.close()
 
     s = Store(path)
-    assert s.meta_get("schema_version") == "2"
+    assert s.meta_get("schema_version") == str(store_mod.SCHEMA_VERSION)
     assert s.get_company("a")["name"] == "A"
     with s.connect() as db:
         tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         assert db.execute("SELECT COUNT(*) FROM scheduled_cards").fetchone()[0] == 1
     assert {"inbox", "agenda", "work_orders", "decisions", "boss_questions", "turns", "spend_days"} <= tables
     Store(path)  # opening again changes nothing
-    assert s.meta_get("schema_version") == "2"
+    assert s.meta_get("schema_version") == str(store_mod.SCHEMA_VERSION)
 
 
 @pytest.mark.skipif(not BACKUP.exists(), reason="no backup of the real database on this machine")
@@ -57,7 +57,7 @@ def test_real_backup_upgrades(tmp_path):
     with s.connect() as db:
         for table, n in counts.items():
             assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == n, table
-    assert s.meta_get("schema_version") == "2"
+    assert s.meta_get("schema_version") == str(store_mod.SCHEMA_VERSION)
 
 
 # ---------- inbox ----------
@@ -272,3 +272,24 @@ def test_spend_baseline_per_day(store):
     assert store.spend_update("2026-12-04", 0.90)["spent_usd"] == pytest.approx(0.15)
     assert store.spend_mark_capped("2026-12-04") is True and store.spend_mark_capped("2026-12-04") is False
     assert store.spend_day("2026-12-05") is None
+
+
+def test_v2_database_gains_the_new_columns_and_keeps_its_rows(tmp_path):
+    """v2 → v3: columns on work_orders and decisions, and the reports table."""
+    path = tmp_path / "v2.db"
+    s = Store(path)
+    with s.connect() as db:      # take the new columns away again: this is what a v2 file looks like
+        for table, columns in store_mod.ensure_columns.__globals__["ADDED_COLUMNS"].items():
+            for column in columns:
+                db.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
+        db.execute("DROP TABLE reports")
+        db.execute("INSERT INTO decisions (title, created_at) VALUES ('旧的一条', 'x')")
+        db.execute("UPDATE meta SET value = '2' WHERE key = 'schema_version'")
+    s = Store(path)
+    assert s.meta_get("schema_version") == str(store_mod.SCHEMA_VERSION)
+    old = s.decision_list()[0]
+    assert old["title"] == "旧的一条" and old["deadline"] is None and old["recommendation"] is None
+    order = s.work_order_add("调研 A", "调研 A", title="調研 A")
+    assert order["title"] == "調研 A" and order["reason"] is None
+    report = s.report_add("notice", "有客戶同意會面", "Brightway 同意週五 15:00 會面。")
+    assert s.report_list()[0]["id"] == report["id"]

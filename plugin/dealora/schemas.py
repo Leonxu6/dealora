@@ -3,7 +3,9 @@
 from .store import REPLY_INTENTS, STAGES
 
 # Tools a sub-agent must not call: only Dora edits the agenda and talks to the boss (enforced in the hooks).
-DORA_ONLY = ("agenda_add", "agenda_cancel", "agenda_reschedule", "decision_ask", "decision_resolve", "answer_later")
+DORA_ONLY = ("agenda_add", "agenda_cancel", "agenda_reschedule", "decision_ask", "decision_resolve", "answer_later",
+             "report_to_boss")
+REPORT_KINDS = ("notice", "completion", "daily", "weekly")
 
 _STAGES = list(STAGES)
 _INTENTS = list(REPLY_INTENTS)
@@ -236,19 +238,52 @@ AGENDA_LIST = {
 DECISION_ASK = {
     "name": "decision_ask",
     "description": (
-        "遇到只有老板能决定的事，用它记成一条“等老板决定”。记下以后在对话里告诉老板一次，然后继续做别的事，"
-        "不要停下来等。返回编号（decision_id）和下一步提示（next）。"
+        "向老板请示：遇到只有老板能决定的事时用。请示会作为一张卡片出现在老板的工作台上，并留在「待你決定」里，"
+        "内容直接给老板看：用 [系统状态] 写明的对老板用语，不写编号、工具名、阶段代码，公司写名字。"
+        "每条请示都要带齐四样：可选的方案（options）、你的建议（recommendation）、期限（deadline_at 或 "
+        "deadline_in_hours）、到期没人回答时你会怎么做（default_action）。请示以后不用在对话里把内容再说一遍，"
+        "继续做别的事，不要停下来等。期限到了老板还没回答，系统会提醒你按 default_action 去办。"
+        "返回编号（decision_id）和下一步提示（next）。"
     ),
     "parameters": {
         "type": "object",
         "properties": {
-            "title": {"type": "string", "description": "要老板决定什么，一句话。"},
-            "detail": {"type": "string", "description": "背景和你的建议：发生了什么，有哪些选择，你倾向哪个。"},
-            "company": _COMPANY_REF,
+            "title": {"type": "string", "description": "要老板决定什么，一句话，不超过 30 个字。"},
+            "detail": {"type": "string", "description": "背景：发生了什么、为什么需要老板来定。短句，三五行以内。"},
             "options": {"type": "array", "items": {"type": "string"},
-                        "description": "可选项，例如 [\"同意对方的要求\", \"维持原方案\"]。"},
+                        "description": "可选的方案，两到四个，每个一句话，老板点一下就能选。例：[\"同意對方提出的週五下午\", \"改約下週一\"]。"},
+            "recommendation": {"type": "string", "description": "你的建议：选哪个方案，一句话说明理由。"},
+            "deadline_at": {"type": "string", "description": "最晚什么时候要有答复，ISO-8601，例如 2026-12-05T12:00；不带时区就按香港时间。和 deadline_in_hours 二选一。"},
+            "deadline_in_hours": {"type": "number", "description": "从现在起多少小时内要有答复，例如 4、24。和 deadline_at 二选一。"},
+            "default_action": {"type": "string", "description": "到期没人回答时你会怎么做，一句话。要是最稳妥、事后还能改的做法。"},
+            "company": _COMPANY_REF,
         },
-        "required": ["title", "detail"],
+        "required": ["title", "detail", "options", "recommendation", "default_action"],
+    },
+}
+
+REPORT_TO_BOSS = {
+    "name": "report_to_boss",
+    "description": (
+        "向老板汇报。汇报会作为一张卡片出现在老板的工作台上（以后也会发到他的手机），内容直接给老板看："
+        "用 [系统状态] 写明的对老板用语，结论先行，带上对照目标的数字，不写编号、工具名、阶段代码，公司写名字。"
+        "kind：notice 即时通报（老板应该马上知道的事：客户回信、约到演示、坏消息）；completion 完成汇报（一项工作做完了："
+        "找到多少家、每家了解到什么、学到了什么）；daily 每日汇报；weekly 每周汇报（周五，和当天的每日汇报合成一份）。"
+        "需要老板拍板的事不用它，用 decision_ask。一件事一条完整的汇报；汇报过的内容不用在对话里再说一遍。"
+        "返回汇报编号（report_id）。"
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "kind": {"type": "string", "enum": list(REPORT_KINDS)},
+            "title": {"type": "string", "description": "结论，一句话，不超过 30 个字。例：「Brightway 同意週五 15:00 線上會面」。"},
+            "body": {"type": "string", "description": (
+                "正文，短句分段。先讲结果和数字，再讲学到了什么，最后讲接下来做什么；"
+                "没有要老板决定的事就明说“沒有需要你決定的事”。")},
+            "company": _COMPANY_REF,
+            "work_order": {"type": "string", "description": "完成汇报对应的那项工作的编号（t_ 开头）；不是针对某一项工作就不写，每日汇报和每周汇报不写。"},
+        },
+        "required": ["kind", "title", "body"],
     },
 }
 
@@ -338,4 +373,4 @@ WORKLOG_GET = {
 
 ALL = [COMPANY_ADD, COMPANY_UPDATE, COMPANY_GET, COMPANY_LIST, EMAIL_SEND, EMAIL_INBOX, EMAIL_THREAD,
        EMAIL_MARK_HANDLED, AGENDA_ADD, AGENDA_CANCEL, AGENDA_RESCHEDULE, AGENDA_LIST, DECISION_ASK,
-       DECISION_RESOLVE, DECISION_LIST, ANSWER_LATER, WORK_ORDER_LIST, WORK_ORDER_GET, WORKLOG_GET]
+       DECISION_RESOLVE, DECISION_LIST, REPORT_TO_BOSS, ANSWER_LATER, WORK_ORDER_LIST, WORK_ORDER_GET, WORKLOG_GET]

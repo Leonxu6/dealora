@@ -20,7 +20,7 @@ EXPECTED = {
     "company_add", "company_update", "company_get", "company_list",
     "email_send", "email_inbox", "email_thread", "email_mark_handled",
     "agenda_add", "agenda_cancel", "agenda_reschedule", "agenda_list",
-    "decision_ask", "decision_resolve", "decision_list", "answer_later",
+    "decision_ask", "decision_resolve", "decision_list", "report_to_boss", "answer_later",
     "work_order_list", "work_order_get", "worklog_get",
 }
 
@@ -51,11 +51,11 @@ def first_email(company="acme-ltd"):
 
 # ---------- the registry ----------
 
-def test_handlers_and_schemas_hold_the_same_19_tools():
+def test_handlers_and_schemas_hold_the_same_20_tools():
     names = [schema["name"] for schema in schemas.ALL]
-    assert len(names) == 19 and set(names) == EXPECTED == set(tools.HANDLERS)
+    assert len(names) == 20 and set(names) == EXPECTED == set(tools.HANDLERS)
     assert schemas.DORA_ONLY == ("agenda_add", "agenda_cancel", "agenda_reschedule", "decision_ask",
-                                 "decision_resolve", "answer_later")
+                                 "decision_resolve", "answer_later", "report_to_boss")
     for schema in schemas.ALL:
         params = schema["parameters"]
         assert set(params.get("required", [])) <= set(params["properties"]), schema["name"]
@@ -350,20 +350,25 @@ def test_company_get_shows_agenda_and_recent_work_orders(store, company):
 # ---------- waiting for the boss ----------
 
 def test_decisions_are_asked_listed_and_resolved(store, company):
-    asked = call("decision_ask", title="Acme 要求打八折", detail="对方说预算有限。我建议不让价。", company="acme-ltd",
-                 options=["同意八折", "维持原价"])
-    assert asked == {"decision_id": asked["decision_id"],
-                     "next": "已记下。在对话里告诉老板一次，然后继续做别的事，不要停下来等。"}
-    again = call("decision_ask", title="Acme 要求打八折", detail="再问一次", company="acme-ltd")
+    four = {"recommendation": "維持原價：對方還沒看過演示", "deadline_in_hours": 24, "default_action": "先維持原價回覆"}
+    asked = call("decision_ask", title="Acme 要求打八折", detail="对方说预算有限。", company="acme-ltd",
+                 options=["同意八折", "维持原价"], **four)
+    assert asked == {"decision_id": asked["decision_id"], "next": tools.NEXT_DECISION_ASKED}
+    again = call("decision_ask", title="Acme 要求打八折", detail="再问一次", company="acme-ltd",
+                 options=["同意八折", "维持原价"], **four)
     assert again["decision_id"] == asked["decision_id"] and "note" in again
     assert "error" in call("decision_ask", title="没有说明")
-    general = call("decision_ask", title="要不要做电商行业", detail="最近回信率低", options='["做", "不做"]')
+    general = call("decision_ask", title="要不要做电商行业", detail="最近回信率低", options='["做", "不做"]',
+                   recommendation="做", deadline_at=at(days=2), default_action="先不做")
 
     pending = call("decision_list")["decisions"]
     assert [d["id"] for d in pending] == [general["decision_id"], asked["decision_id"]]
     assert pending[0]["options"] == ["做", "不做"] and pending[0]["company"] is None
     assert pending[1]["company"] == "Acme Ltd" and pending[1]["options"] == ["同意八折", "维持原价"]
     assert pending[1]["status"] == "pending" and pending[1]["detail"].startswith("对方说预算有限")
+    assert pending[1]["recommendation"].startswith("維持原價") and pending[1]["default_action"] == "先維持原價回覆"
+    assert pending[1]["deadline"] == core.iso(NOW + timedelta(hours=24))
+    assert pending[0]["deadline"] == core.iso(NOW + timedelta(days=2))
 
     done = call("decision_resolve", id=asked["decision_id"], answer="维持原价")
     assert done["resolved"] and "next" in done

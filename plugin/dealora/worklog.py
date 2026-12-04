@@ -62,7 +62,7 @@ def can_send_now(send_window: str, now: datetime) -> bool:
 
 def state_summary(store: Store, now: datetime, spend: dict[str, Any], *, max_workers: int = 3,
                   low_water: int = 5, problems: str | None = None, desk: Path | None = None,
-                  send_window: str = "always") -> str:
+                  send_window: str = "always", language: str | None = None) -> str:
     now = now.astimezone(HK)
     now_iso = now.isoformat(timespec="seconds")
     day_end = now.replace(hour=23, minute=59, second=59).isoformat(timespec="seconds")
@@ -73,7 +73,7 @@ def state_summary(store: Store, now: datetime, spend: dict[str, Any], *, max_wor
     if running:
         marks = "①②③④⑤⑥⑦⑧⑨"
         workers += " " + "".join(
-            f"{marks[n] if n < len(marks) else '·'}{order['id']} {_short(order['goal'], 18)}"
+            f"{marks[n] if n < len(marks) else '·'}{order['id']} {_short(order.get('title') or order['goal'], 18)}"
             f"（{_minutes(order['created_at'], now_iso) or 0} 分钟）" for n, order in enumerate(running))
     lines.append(workers)
 
@@ -111,6 +111,10 @@ def state_summary(store: Store, now: datetime, spend: dict[str, Any], *, max_wor
     if desk:
         # The session's working directory is not the desk, so relative paths would land elsewhere.
         lines.append(f"工作目录：{desk}（文件都写在这里面，用完整路径）")
+    if language:
+        from .messages import BOSS_LANGUAGE, language as known
+        lines.append(f"对老板用语：{BOSS_LANGUAGE[known(language)]}（对老板说的话、每一步的目的、工作标题、汇报和请示都用它；"
+                     "给客户的邮件跟对方的语言走）")
 
     cutoff = (now - timedelta(hours=24)).isoformat(timespec="seconds")
     failed = [e for e in store.inbox_list(status="failed", limit=5) if (e.get("finished_at") or "") >= cutoff]

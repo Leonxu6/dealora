@@ -55,6 +55,7 @@ PREAMBLE = """【子 agent 守则】（系统自动附上）
 6. 做完后按要求的固定格式交回：status、did、found、changed、next_step_suggestion、needs_dora。如实写，没做成就写 failed 和原因。"""
 
 _pending: dict[str, str] = {}      # tool_call_id → work order id, between the pre and post hooks of one call
+_touched: dict[str, set[int]] = {}  # sub-agent session → the companies its tool calls were about
 
 
 def _now() -> str:
@@ -144,9 +145,11 @@ def parse_brief(store: Store, goal: str, context: str | None, skills: list[str] 
 # ---------- the employee calls delegate_task ----------
 
 def before_dispatch(store: Store, args: dict[str, Any], *, tool_call_id: str, turn_id: str | None,
-                    max_workers: int, capped: bool, skills_dir: Path) -> dict[str, Any] | None:
+                    max_workers: int, capped: bool, skills_dir: Path,
+                    said: dict[str, Any] | None = None) -> dict[str, Any] | None:
     """pre_tool_call for delegate_task in the main session: block, or record the work order and
-    return the call with the result format added."""
+    return the call with the result format added. *said* is what she stated on the call itself
+    (the job's short title, the company it is about); it wins over what the brief's text suggests."""
     action = (args.get("action") or "spawn").strip().lower()
     if action in ("list", "steer", "stop"):
         return None
@@ -173,8 +176,11 @@ def before_dispatch(store: Store, args: dict[str, Any], *, tool_call_id: str, tu
     if brief["skill"] and not (Path(skills_dir) / brief["skill"] / "SKILL.md").is_file():
         return _block(f"没有叫「{brief['skill']}」的技能。可用的技能：{'、'.join(available_skills(skills_dir)) or '（无）'}。"
                       "改成其中一个，或者去掉“技能：”这一行。", "派工：点名的技能不存在")
+    said = said or {}
+    company = (store.get_company(said["company"]) if said.get("company") else None) or brief["company"]
     order = store.work_order_add(goal, f"{goal}\n\n{context or ''}".strip(), parent_turn=turn_id,
-                                 company_id=brief["company"]["id"] if brief["company"] else None, skill=brief["skill"])
+                                 company_id=company["id"] if company else None, skill=brief["skill"],
+                                 title=said.get("title") or None)
     _pending[tool_call_id or order["id"]] = order["id"]
     new_task = {**task, "goal": f"[派工单 {order['id']}] {goal}", "output_schema": result_schema(task.get("output_schema"))}
     new_args = {k: v for k, v in args.items() if k not in ("goal", "context", "output_schema")}
@@ -207,7 +213,7 @@ def after_dispatch(store: Store, args: dict[str, Any], result: Any, *, tool_call
         return order_id
     reason = str(answer.get("error") or answer.get("message") or answer)[:300]
     store.work_order_update(order_id, status="failed", acknowledged=1, finished_at=_now(),
-                            note=f"没有派出去：{reason}")
+                            note=f"没有派出去：{reason}", reason="not_dispatched")
     return None
 
 
@@ -235,6 +241,13 @@ def child_started(store: Store, *, child_goal: str = "", child_session_id: str |
     if match and store.work_order_get(match.group(0)):
         return store.work_order_update(match.group(0), child_session=child_session_id, child_subagent=child_subagent_id)
     return store.work_order_claim_start(child_goal or "", child_session_id, child_subagent_id)
+
+
+def child_touched(session_id: str, company_id: int) -> None:
+    """A sub-agent's tool call was about this company."""
+    if len(_touched) > 200:
+        _touched.clear()
+    _touched.setdefault(session_id, set()).add(company_id)
 
 
 def parse_result(summary: Any) -> dict[str, Any] | None:
@@ -265,16 +278,21 @@ def child_stopped(store: Store, *, child_session_id: str | None = None, child_su
     result = parse_result(child_summary)
     raw = child_summary if isinstance(child_summary, str) else json.dumps(child_summary, ensure_ascii=False, default=str)
     if child_status not in ("completed", "success"):
-        status, note = "failed", f"子 agent 没有正常结束（{child_status or '原因不明'}）"
+        status, note, reason = "failed", f"子 agent 没有正常结束（{child_status or '原因不明'}）", "stopped_early"
     elif result is None:
-        status, note = "failed", "交回的结果不符合固定格式"
+        status, note, reason = "failed", "交回的结果不符合固定格式", "bad_format"
     else:
-        status, note = result["status"], None
+        status, note, reason = result["status"], None, None
+    extra: dict[str, Any] = {}
+    touched = _touched.pop(child_session_id or "", set())
+    if order.get("company_id") is None and len(touched) == 1:
+        extra["company_id"] = next(iter(touched))      # the brief named no company, but the work was about one
     tools = [{"tool": call.get("tool_name"), "status": call.get("status"),
               "targets": (call.get("tool_input") or {}).get("targets")}
              for call in (tool_call_history or []) if isinstance(call, dict)]
     return store.work_order_update(order["id"], status=status, result=result, result_raw=(raw or "")[:20000],
-                                   tools=tools[-200:], finished_at=_now(), duration_ms=duration_ms, note=note)
+                                   tools=tools[-200:], finished_at=_now(), duration_ms=duration_ms, note=note,
+                                   reason=reason, **extra)
 
 
 def skill_text(skills_dir: Path, skill: str) -> str | None:
@@ -289,7 +307,8 @@ def skill_text(skills_dir: Path, skill: str) -> str | None:
     return text.strip()
 
 
-def child_context(store: Store, session_id: str, user_message: str, skills_dir: Path, desk: Path | None = None) -> str:
+def child_context(store: Store, session_id: str, user_message: str, skills_dir: Path, desk: Path | None = None,
+                  language: str | None = None) -> str:
     """What the system adds to a sub-agent's first message: the ground rules, where files go, and
     the skill its work order names, in full."""
     order = store.work_order_by_child(session_id) if session_id else None
@@ -300,6 +319,10 @@ def child_context(store: Store, session_id: str, user_message: str, skills_dir: 
     if desk:
         parts.append(f"笔记和文件都放在 Dora 的工作目录 {desk} 里（公司笔记在 companies/，市场笔记在 market/）。"
                      "技能里写的 desk/… 或相对路径，都指这个目录；读写文件时用绝对路径。")
+    if language:
+        from .messages import BOSS_LANGUAGE, language as known
+        parts.append(f"老板会在工作台上看到你每一步的目的（purpose）和交回的结果：这些都用{BOSS_LANGUAGE[known(language)]}，"
+                     "公司写名字，不写工具名、命令、文件路径和内部编号。给客户的邮件跟对方的语言走。")
     if order:
         parts.append(f"你的派工单编号：{order['id']}")
         if order.get("skill"):

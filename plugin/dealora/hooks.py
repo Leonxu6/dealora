@@ -20,9 +20,10 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from typing import Any
 
-from . import core, delegation, guards, hermes_bridge, inbox, scheduler, schemas, worklog
+from . import core, delegation, guards, hermes_bridge, inbox, purpose, scheduler, schemas, scrub, worklog
 from .core import store
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,7 @@ _DEFER = re.compile(r"稍等|稍后|等一下|等一会|等会儿?|回头再?|�
 # Per running main-session turn: {"orders": [...], "answer_later": bool, "steers": [...]}.
 _turns: dict[str, dict[str, Any]] = {}
 _new_orders: list[str] = []        # work orders dispatched since the last reply shown to the boss
+_new_cards: list[str] = []         # reports and questions to the boss made since then, as card directives
 
 
 def _text(content: Any) -> str:
@@ -53,14 +55,21 @@ def _is_child(session_id: str = "", platform: str = "", parent_session_id: Any =
     return bool(session_id) and store().work_order_by_child(session_id) is not None
 
 
+_main_checked: dict[str, Any] = {"at": 0.0, "id": None}
+
+
 def main_session() -> str | None:
+    """Her conversation's session id. Checked against Hermes's session list every few seconds, so a
+    conversation the boss archived stops being the main one as soon as the new one exists."""
     s = store()
     known = s.meta_get("main_session_id")
-    if not known:
-        known = hermes_bridge.main_session_id(core.hermes_home())
-        if known:
-            s.meta_set("main_session_id", known)
-    return known
+    if known and known == _main_checked["id"] and time.monotonic() - _main_checked["at"] < 5:
+        return known
+    current = hermes_bridge.current_main_session(core.hermes_home(), known)
+    if current and current != known:
+        s.meta_set("main_session_id", current)
+    _main_checked.update(at=time.monotonic(), id=current)
+    return current
 
 
 def _is_main(session_id: str) -> bool:
@@ -112,7 +121,8 @@ def pre_llm_call(session_id: str = "", user_message: Any = "", conversation_hist
         if _is_child(session_id, platform, parent_session_id):
             if not is_first_turn:
                 return None
-            return {"context": delegation.child_context(store(), session_id, text, core.skills_dir(), core.desk())}
+            return {"context": delegation.child_context(store(), session_id, text, core.skills_dir(), core.desk(),
+                                                        language=str(core.setting("language")))}
         s = store()
         core.refresh_settings()            # a settings change takes effect from the next turn
         if turn_id and _is_main(session_id):
@@ -130,7 +140,8 @@ def pre_llm_call(session_id: str = "", user_message: Any = "", conversation_hist
         return {"context": worklog.state_summary(
             s, core.now(), _spend(), max_workers=int(core.number("max_workers")),
             low_water=int(core.number("low_water")), problems=s.meta_get("scheduler_problems") or None,
-            desk=core.desk(), send_window=str(core.setting("send_window", "always")))}
+            desk=core.desk(), send_window=str(core.setting("send_window", "always")),
+            language=str(core.setting("language")))}
     except Exception:
         logger.exception("dealora: pre_llm_call failed")
         return None
@@ -243,7 +254,7 @@ def pre_tool_call(tool_name: str = "", args: dict | None = None, session_id: str
             verdict = delegation.before_dispatch(
                 store(), args, tool_call_id=tool_call_id, turn_id=turn_id or None,
                 max_workers=int(core.number("max_workers")), capped=bool(_spend().get("capped")),
-                skills_dir=core.skills_dir())
+                skills_dir=core.skills_dir(), said=purpose.stated(tool_call_id))
             why = verdict.pop("why", None) if verdict else None
             if why:                 # a refused dispatch is counted with the other refusals
                 guards.log_blocked(core.data_dir(), tool_name, args, why, child=child, session_id=session_id)
@@ -280,27 +291,41 @@ def post_tool_call(tool_name: str = "", args: dict | None = None, result: Any = 
                     state["orders"].append(order_id)
         elif tool_name == "answer_later" and state is not None:
             state["answer_later"] = True
-        if state is not None and tool_name.startswith(("company_", "email_")):
+        if tool_name.startswith(("company_", "email_")):
             company_id = _touched_company(tool_name, args)
-            if company_id is not None:
+            if company_id is not None and state is not None:
                 store().turn_touch_company(turn_id, company_id)
+            elif company_id is not None and _is_child(session_id):
+                delegation.child_touched(session_id, company_id)
+        if tool_name in ("report_to_boss", "decision_ask") and not _is_child(session_id):
+            card = scrub.card_for(tool_name, result)
+            if card:
+                _new_cards.append(card)
     except Exception:
         logger.exception("dealora: post_tool_call failed for %s", tool_name)
 
 
 def transform_llm_output(response_text: str = "", session_id: str = "", **kwargs: Any) -> str | None:
-    """Show each sub-agent dispatched this turn as a live card in the conversation
-    (::task{id="…"} is the workbench's sub-agent card), without relying on the model to write it."""
-    if not _new_orders or _is_child(session_id):
+    """What she says to the boss, as the boss should see it: internal ids are replaced by names,
+    and each job dispatched, report made and question asked this turn shows as a card in the
+    conversation (::task{…}, ::report{…}, ::decision{…} are the workbench's cards), without
+    relying on the model to write the card herself."""
+    if _is_child(session_id):
         return None
-    orders = list(dict.fromkeys(_new_orders))
+    original = response_text or ""
+    text = original
+    try:
+        text = scrub.for_boss(store(), text)
+    except Exception:
+        logger.exception("dealora: could not tidy the reply for the boss")
+    cards = [f'::task{{id="{order}"}}' for order in dict.fromkeys(_new_orders)] + list(dict.fromkeys(_new_cards))
     _new_orders.clear()
-    missing = [order for order in orders if f'::task{{id="{order}"}}' not in (response_text or "")]
-    if not missing:
-        return None
-    # One paragraph per directive: the renderer only claims a directive in a text-only paragraph.
-    lines = "\n\n".join(f'::task{{id="{order}"}}' for order in missing)
-    return f"{(response_text or '').rstrip()}\n\n{lines}"
+    _new_cards.clear()
+    missing = [card for card in cards if card not in text]
+    if missing:
+        # One paragraph per directive: the renderer only claims a directive in a text-only paragraph.
+        text = f"{text.rstrip()}\n\n" + "\n\n".join(missing)
+    return text if text != original else None
 
 
 # ---------------------------------------------------------------- sub-agents

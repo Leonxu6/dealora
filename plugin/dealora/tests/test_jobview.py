@@ -136,7 +136,8 @@ def test_job_rpc_joins_the_order_with_its_stored_steps(plugin, company, monkeypa
 
     out = rpc.job({"id": order["id"]})
     assert asked == ["s_child"]
-    assert out["job"] == {"id": order["id"], "title": "調研 Acme Ltd", "skill": "research-company", "status": "done",
+    assert out["job"] == {"id": order["id"], "title": "調研 Acme Ltd", "titled": False, "skill": "research-company",
+                          "status": "done", "reason": None, "doing": None,
                           "company": {"id": company["id"], "name": "Acme Ltd", "slug": company["slug"]},
                           "created_at": order["created_at"], "finished_at": "2026-12-04T10:05:00+08:00",
                           "duration_ms": 120000, "note": None}
@@ -200,3 +201,24 @@ def test_company_rpc_finds_jobs_that_were_never_linked(plugin, company):
     plugin.work_order_add("調研另一家（id=%d0）" % company["id"], "…")
     out = rpc.company({"company": company["id"]})
     assert {j["id"] for j in out["jobs"]} == {linked["id"], by_id["id"], by_name["id"]}
+
+
+def test_a_job_shows_the_title_she_gave_it_why_it_stopped_and_what_it_is_doing(plugin, company):
+    from dealora import purpose
+
+    order = plugin.work_order_add("调研 Acme（公司代号 acme-ltd）：核实主体", "brief", company_id=company["id"], title="調研 Acme")
+    plugin.work_order_update(order["id"], child_session="s_live")
+    purpose.strip_fields("web_search", {"purpose": "查 Acme 有沒有招聘銷售", "query": "q"}, session_id="s_live",
+                         tool_call_id="c-live")
+    running = jobview.summary(plugin.work_order_get(order["id"]))
+    assert (running["title"], running["titled"], running["doing"], running["reason"]) == \
+        ("調研 Acme", True, "查 Acme 有沒有招聘銷售", None)
+
+    stopped = plugin.work_order_update(order["id"], status="failed", reason="stopped_early", note="子 agent 没有正常结束（timeout）")
+    assert jobview.summary(stopped)["reason"] == "stopped_early" and jobview.summary(stopped)["doing"] is None
+    # Orders closed before the code was stored: read off the note.
+    for note, code in (("网关重启时它还在跑，已中断", "restart"), ("没有派出去：上限", "not_dispatched"),
+                       ("交回的结果不符合固定格式", "bad_format"), (None, None)):
+        old = {**stopped, "reason": None, "note": note, "status": "failed"}
+        assert jobview.reason_code(old) == code
+    assert jobview.reason_code({**stopped, "status": "done"}) is None

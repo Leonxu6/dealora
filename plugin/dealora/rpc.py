@@ -7,7 +7,7 @@ from datetime import datetime, time as dtime
 from pathlib import Path
 from typing import Any
 
-from . import core, hermes_bridge, inbox as inbox_events, jobview, scheduler, worklog as worklog_file
+from . import core, hermes_bridge, inbox as inbox_events, jobview, messages, purpose, scheduler, worklog as worklog_file
 from .core import store
 
 
@@ -31,7 +31,7 @@ def health(params: dict, **kwargs: Any) -> dict[str, Any]:
                       "alive": age is not None and age < 3 * scheduler.TICK_SECONDS + 30,
                       "started_at": s.meta_get("scheduler_started_at"),
                       "problems": s.meta_get("scheduler_problems") or None},
-        "main_session": s.meta_get("main_session_id") or hermes_bridge.main_session_id(core.hermes_home()),
+        "main_session": hermes_bridge.current_main_session(core.hermes_home(), s.meta_get("main_session_id")),
         "inbox": s.inbox_counts(),
         "in_flight": [{"id": e["id"], "kind": e["kind"], "title": e["title"], "status": e["status"],
                        "attempts": e["attempts"], "delivered_at": e["delivered_at"]} for e in s.inbox_in_flight()],
@@ -223,6 +223,62 @@ def decisions(params: dict, **kwargs: Any) -> dict[str, Any]:
             "boss_questions": s.boss_questions_open()}
 
 
+def decision(params: dict, **kwargs: Any) -> dict[str, Any]:
+    """One question to the boss, as the card in the conversation shows it."""
+    row = store().decision_get(int(params.get("id") or 0))
+    if not row:
+        raise KeyError("no such decision")
+    return {"decision": row}
+
+
+def reports(params: dict, **kwargs: Any) -> dict[str, Any]:
+    """Reports the employee made to the boss, newest first."""
+    return {"reports": store().report_list(kind=params.get("kind") or None, since=params.get("since") or None,
+                                           limit=int(params.get("limit") or 50))}
+
+
+def report(params: dict, **kwargs: Any) -> dict[str, Any]:
+    s = store()
+    row = s.report_get(int(params.get("id") or 0))
+    if not row:
+        raise KeyError("no such report")
+    order = s.work_order_get(row["work_order_id"]) if row.get("work_order_id") else None
+    return {"report": row, "job": jobview.summary(order) if order else None}
+
+
+def purposes(params: dict, **kwargs: Any) -> dict[str, Any]:
+    """Why each of these tool calls was made, for calls still on screen from the live stream
+    (a call read back from history carries its purpose in its own arguments)."""
+    ids = params.get("ids")
+    return {"purposes": purpose.recorded([str(i) for i in ids][:200] if isinstance(ids, list) else [])}
+
+
+_CLOCK = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+def settings(params: dict, **kwargs: Any) -> dict[str, Any]:
+    """What the boss can change from the workbench."""
+    return {"language": messages.language(core.setting("language")), "languages": list(messages.LANGUAGES),
+            "review_time": str(core.setting("review_time"))}
+
+
+def settings_set(params: dict, **kwargs: Any) -> dict[str, Any]:
+    s = store()
+    if params.get("language") is not None:
+        if params["language"] not in messages.LANGUAGES:
+            raise ValueError("unknown language")
+        s.setting_set("language", params["language"])
+    if params.get("review_time") is not None:
+        clock = str(params["review_time"]).strip()
+        if not _CLOCK.match(clock):
+            raise ValueError("review_time must be HH:MM")
+        s.setting_set("review_time", clock)
+        engine = core.engine()
+        if engine is not None:
+            engine.move_review(clock)
+    return settings({})
+
+
 def worklog(params: dict, **kwargs: Any) -> dict[str, Any]:
     day = str(params.get("day") or core.now().strftime("%Y-%m-%d"))
     return {"day": day, "markdown": worklog_file.render(store(), day, core.number("usd_cny"))}
@@ -302,6 +358,12 @@ METHODS = {
     "reasoning": reasoning,
     "inbox": inbox,
     "decisions": decisions,
+    "decision": decision,
+    "reports": reports,
+    "report": report,
+    "purposes": purposes,
+    "settings": settings,
+    "settings_set": settings_set,
     "worklog": worklog,
     "health": health,
     "buyer_reply": buyer_reply,

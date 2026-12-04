@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 
-from . import core, hermes_bridge, hooks, rpc, scheduler, schemas, tools, worklog
+from . import core, hermes_bridge, hooks, purpose, rpc, scheduler, schemas, tools, worklog
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +32,11 @@ def register(ctx):
     for name, handler in hooks.HOOKS.items():
         ctx.register_hook(name, handler)
 
+    register_middleware = getattr(ctx, "register_middleware", None)
+    if register_middleware and core.setting("purpose_field"):
+        register_middleware("llm_request", purpose.add_fields)
+        register_middleware("tool_request", purpose.strip_fields)
+
     register_rpc = getattr(ctx, "register_rpc", None)
     if register_rpc:
         for name, handler in rpc.METHODS.items():
@@ -39,7 +44,10 @@ def register(ctx):
 
     engine = scheduler.Engine(core.store(), hermes_bridge, core.hermes_home(), core.setting, worklog=_write_worklog)
     core.set_engine(engine)
-    status = scheduler.start(engine, core.data_dir() / "scheduler.lock")
+    if core.setting("scheduler"):
+        status = scheduler.start(engine, core.data_dir() / "scheduler.lock")
+    else:
+        status = "off by setting"
     logger.info("dealora: loaded for profile %s (scheduler: %s)", core.profile(), status)
 
 

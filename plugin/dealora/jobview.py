@@ -13,6 +13,7 @@ import re
 from datetime import datetime
 from typing import Any, Callable
 
+from . import purpose
 from .ops_store import HK
 
 # tool → action code. The workbench has one line of wording per code; unknown tools read as "other".
@@ -68,10 +69,30 @@ def company_ref(row: dict[str, Any]) -> dict[str, Any] | None:
     return {"id": row["company_id"], "name": row.get("company_name"), "slug": row.get("company_slug")}
 
 
+# Orders closed before a reason code was stored: read it off the note the system wrote then.
+_NOTE_REASONS = (("没有派出去", "not_dispatched"), ("网关重启", "restart"), ("不符合固定格式", "bad_format"),
+                 ("没有正常结束", "stopped_early"))
+
+
+def reason_code(order: dict[str, Any]) -> str | None:
+    """Why a job did not complete, as a code the workbench words: not_dispatched, stopped_early,
+    bad_format, restart; None when it completed, is running, or simply reported less than done."""
+    if order.get("status") in ("running", "done"):
+        return None
+    if order.get("reason"):
+        return order["reason"]
+    note = order.get("note") or ""
+    return next((code for mark, code in _NOTE_REASONS if mark in note), None)
+
+
 def summary(order: dict[str, Any]) -> dict[str, Any]:
-    """One work order as a row or card: codes and facts only, no wording."""
-    return {"id": order["id"], "title": plain_title(order.get("goal")), "skill": order.get("skill"),
-            "status": order["status"], "company": company_ref(order), "created_at": order["created_at"],
+    """One work order as a row or card: codes and facts only, no wording. The title is the one
+    the employee gave the job; older orders have none, and get the first clause of their goal."""
+    doing = purpose.latest(order.get("child_session")) if order.get("status") == "running" else None
+    return {"id": order["id"], "title": order.get("title") or plain_title(order.get("goal")),
+            "titled": bool(order.get("title")), "skill": order.get("skill"),
+            "status": order["status"], "reason": reason_code(order), "doing": doing["purpose"] if doing else None,
+            "company": company_ref(order), "created_at": order["created_at"],
             "finished_at": order.get("finished_at"), "duration_ms": order.get("duration_ms"),
             "note": order.get("note")}
 
@@ -160,13 +181,12 @@ def _succeeded(content: Any) -> bool:
 
 def _action(name: str, args: dict[str, Any], resolve_company: Callable[[Any], dict[str, Any] | None] | None,
             ) -> dict[str, Any] | None:
+    stated = purpose.of(args)
     name, args = _unwrap(name, args)
     if name in _SKIPPED:
         return None
-    purpose = args.get("purpose")
     step: dict[str, Any] = {"kind": "action", "action": ACTIONS.get(name, "other"), "target": None, "urls": [],
-                            "company": None, "skill": None,
-                            "purpose": purpose.strip()[:300] if isinstance(purpose, str) and purpose.strip() else None}
+                            "company": None, "skill": None, "purpose": stated or purpose.of(args)}
     if args.get("company") not in (None, "") and resolve_company is not None:
         step["company"] = resolve_company(args["company"])
 

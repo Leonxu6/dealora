@@ -23,11 +23,11 @@ from typing import Any, Iterator
 from zoneinfo import ZoneInfo
 
 from . import ops_store
-from .ops_store import OPS_SCHEMA, OpsMixin
+from .ops_store import OPS_SCHEMA, OpsMixin, ensure_columns
 
 # v1: companies, emails, kanban card links, simulator. v2 adds the operational tables and stops
 # writing the three kanban tables (company_tasks, scheduled_cards, card_sessions), kept for reference.
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 # Pipeline stages, in order. "closed" ends a company (with close_reason).
 STAGES = (
@@ -199,6 +199,8 @@ class Store(OpsMixin):
             db.executescript(_SCHEMA)
             # v1 → v2 is additive: new tables only, nothing existing is altered or dropped.
             db.executescript(OPS_SCHEMA)
+            # v2 → v3 is additive too: a few columns on existing tables, one new table.
+            ensure_columns(db)
             db.execute(
                 "INSERT INTO meta(key, value) VALUES ('schema_version', ?)"
                 " ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE CAST(meta.value AS INTEGER) < ?",

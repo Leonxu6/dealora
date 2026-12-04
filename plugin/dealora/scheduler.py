@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
-from . import inbox
+from . import inbox, messages
 from .ops_store import HK
 from .store import Store
 
@@ -63,7 +63,11 @@ class Engine:
         return (self.now() - datetime.fromisoformat(iso_value)).total_seconds()
 
     def main_session(self) -> str | None:
-        return self.store.meta_get("main_session_id") or self.bridge.main_session_id(self.home)
+        known = self.store.meta_get("main_session_id")
+        current = self.bridge.current_main_session(self.home, known)
+        if current and current != known:
+            self.store.meta_set("main_session_id", current)
+        return current
 
     def main_busy(self) -> bool:
         """Something is queued or running in the main session (a turn of hers, the boss's message,
@@ -86,7 +90,7 @@ class Engine:
         lost = self.store.work_orders_running()
         for order in lost:
             self.store.work_order_update(order["id"], status="lost", finished_at=self._iso(),
-                                         note="网关重启时它还在跑，已中断")
+                                         note="网关重启时它还在跑，已中断", reason="restart")
         if lost:
             inbox.worker_problem(self.store, lost, "网关重启了，下面这些子 agent 被中断，没有交回结果")
         self.ensure_review()
@@ -138,6 +142,15 @@ class Engine:
         self.store.agenda_add(REVIEW_TITLE, due, kind="recurring", recur=f"daily@{clock}", skill="daily-review",
                               created_by="system", note="系统每天定时提醒")
 
+    def move_review(self, clock: str) -> None:
+        """The boss changed the daily report time: the system's recurring reminder moves with it."""
+        from .ops_store import next_occurrence
+        due = next_occurrence(f"daily@{clock}", self.now()).isoformat(timespec="seconds")
+        with self.store.connect() as db:
+            db.execute("UPDATE agenda SET recur = ?, due_at = ?, updated_at = ? WHERE kind = 'recurring' AND title = ?"
+                       " AND status IN ('open', 'due')", (f"daily@{clock}", due, self._iso(), REVIEW_TITLE))
+        self.ensure_review()
+
     # ---------- one tick ----------
 
     def tick(self) -> None:
@@ -148,6 +161,7 @@ class Engine:
         self.recover_lost_turns()
         self.reconcile()
         self.promote_agenda()
+        self.check_decisions()
         if self._every("sweep", SWEEP_SECONDS):
             self.sweep()
         self.check_idle()
@@ -192,6 +206,13 @@ class Engine:
         if rest and not self.store.inbox_has_open("agenda_due"):
             inbox.agenda_due(self.store, rest[:5])     # one small batch at a time, never a flood
 
+    def check_decisions(self) -> None:
+        """A question to the boss whose deadline has passed unanswered: she is told once, and acts
+        on the default she named when she asked."""
+        for decision in self.store.decisions_past_deadline(self._iso()):
+            event = inbox.decision_due(self.store, decision)
+            self.store.decision_mark_expired(decision["id"], event["id"])
+
     # ---------- periodic checks ----------
 
     def sweep(self) -> None:
@@ -210,9 +231,12 @@ class Engine:
             again, escalate = [], []
             for company in missing:
                 (escalate if nudges.get(str(company["id"]), 0) >= 2 else again).append(company)
+            language = self.setting("language")
             for company in escalate:       # reminded twice already: stop nagging her, ask the boss
-                self.store.decision_add(f"{company['name']} 没有下一步", company_id=company["id"], source="system",
-                                        detail="系统提醒过两次，这家在跟的公司仍然没有下一步。继续跟还是结案？")
+                self.store.decision_add(
+                    messages.text("no_next_step.title", language, company=company["name"]),
+                    messages.text("no_next_step.detail", language), company_id=company["id"], source="system",
+                    options=messages.text("no_next_step.options", language))
                 nudges.pop(str(company["id"]), None)
             if again:
                 batch = again[:8]

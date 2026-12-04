@@ -24,6 +24,7 @@ KINDS: dict[str, tuple[int, str]] = {
     "onboarding":        (5, "接手盘点"),
     "reply":             (10, "客户回信"),
     "worker_problem":    (20, "子 agent 出问题"),
+    "decision_due":      (30, "请示到期"),
     "agenda_due":        (40, "日程到点"),
     "missing_next_step": (45, "公司缺下一步"),
     "prospects_low":     (50, "客户不够"),
@@ -121,8 +122,23 @@ def daily_review(store: Store, item: dict[str, Any], day: str) -> dict[str, Any]
     return event
 
 
+def decision_due(store: Store, decision: dict[str, Any]) -> dict[str, Any]:
+    """The deadline of a question to the boss passed without an answer."""
+    about = f"（关于 {decision['company_name']}）" if decision.get("company_name") else ""
+    default = (decision.get("default_action") or "").strip()
+    body = (f"你在 {_when(decision['created_at'])} 向老板请示过「{decision['title']}」{about}，"
+            f"期限 {_when(decision['deadline'])} 到了，老板还没有回答（请示编号 {decision['id']}）。\n"
+            + (f"你当时写的到期做法是：「{default}」。现在就按它去办。\n" if default
+               else "你当时没有写到期怎么办：现在自己判断最稳妥的做法去办。\n")
+            + "办完以后：用 decision_resolve 把这条请示关掉，answer 写明“到期未答覆，已按预设做法处理”和你做了什么；"
+              "再用 report_to_boss 发一条即时通报，让老板知道你替他定了什么、他想改还能怎么改。")
+    return add(store, "decision_due", f"请示到期：{decision['title']}", body, dedupe_key=f"decision:{decision['id']}",
+               company_id=decision.get("company_id"), payload={"decision_id": decision["id"]})
+
+
 def missing_next_step(store: Store, companies: list[dict[str, Any]]) -> dict[str, Any]:
-    rows = [f"{n}. {c['name']}（{c['slug']}）｜阶段 {c['stage']}｜上次动它 {_when(c['updated_at'])}"
+    from .worklog import STAGE_LABELS
+    rows = [f"{n}. {c['name']}（{c['slug']}）｜{STAGE_LABELS.get(c['stage'], c['stage'])}｜上次动它 {_when(c['updated_at'])}"
             for n, c in enumerate(companies, 1)]
     body = ("下面这些在跟的公司现在没有任何下一步（没有日程、没有在跑的子 agent、没有等老板决定的事）：\n"
             + "\n".join(rows) + "\n\n逐家处理：用 agenda_add 留一条带时间的下一步，或者派子 agent 去做，"

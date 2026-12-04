@@ -154,6 +154,24 @@ def main_session_id(home: Path) -> str | None:
         return None
 
 
+def current_main_session(home: Path, known: str | None) -> str | None:
+    """The employee's conversation right now. ``known`` is the id we were last told (a delivery
+    reports the session it landed in, which can be a later segment of the same conversation).
+    It stays the answer unless that conversation was archived or is gone while another one holds
+    the Bot Chat title: then the boss retired the old conversation and she works in the new one."""
+    live = main_session_id(home)
+    if not known:
+        return live
+    if not live or live == known:
+        return known
+    try:
+        with closing(_state_db(home)) as db:
+            row = db.execute("SELECT archived FROM sessions WHERE id = ?", (known,)).fetchone()
+    except sqlite3.Error:
+        return known
+    return live if row is None or row["archived"] else known
+
+
 def total_cost_usd(home: Path) -> float | None:
     """Estimated cost of every session of the profile so far: the main session and each sub-agent."""
     try:

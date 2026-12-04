@@ -1,5 +1,5 @@
 name: dealora
-version: 0.2.0
+version: 0.3.0
 description: Dealora sales employee harness — one lifelong main session fed from a unified inbox, agenda, sub-agent work orders, enforced rules, guardrails, workbench RPC
 author: Dealora
 provides_tools:
@@ -18,6 +18,7 @@ provides_tools:
   - decision_ask
   - decision_resolve
   - decision_list
+  - report_to_boss
   - answer_later
   - work_order_list
   - work_order_get

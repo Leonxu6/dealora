@@ -34,7 +34,12 @@ DEFAULTS: dict[str, Any] = {
     "max_workers": 3,              # sub-agents running at once
     "worker_overdue_minutes": 45,  # a sub-agent running longer than this is reported to the employee
     "review_time": "18:00",        # daily review, Hong Kong time
+    "purpose_field": True,         # ask the model for a one-line purpose with every tool call
+    "scheduler": True,             # a lab profile used only to try wording turns the engine off
+    "language": "zh-hant",         # what she speaks to the boss in: zh-hant / zh / en
 }
+# Settings the boss changes from the workbench: kept in the database, they win over the config file.
+STORED = ("language", "review_time")
 
 
 def init(ctx: Any) -> None:
@@ -127,6 +132,13 @@ def refresh_settings() -> None:
 def setting(key: str, default: Any = None) -> Any:
     if default is None:
         default = DEFAULTS.get(key)
+    if key in STORED and _store is not None:
+        try:
+            stored = _store.setting_get(key)
+        except Exception:
+            stored = None
+        if stored not in (None, ""):
+            return stored
     value = _settings.get(key)
     return default if value is None else value
 
