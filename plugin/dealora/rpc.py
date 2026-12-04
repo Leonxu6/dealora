@@ -171,6 +171,14 @@ def job(params: dict, **kwargs: Any) -> dict[str, Any]:
             "steps": view["steps"], "pages": view["pages"], "has_record": rows is not None}
 
 
+def job_card(params: dict, **kwargs: Any) -> dict[str, Any]:
+    """One job as the card in the conversation shows it: its name, its state, what it is doing now."""
+    order = store().work_order_get(str(params.get("id") or ""))
+    if not order:
+        raise KeyError(f"no job {params.get('id')!r}")
+    return {"job": jobview.summary(order)}
+
+
 def board(params: dict, **kwargs: Any) -> dict[str, Any]:
     """What the product workbench shows beside the conversation, in one call: what the employee
     is doing right now, today's numbers, what waits for the boss, jobs and the agenda.
@@ -214,6 +222,26 @@ def inbox(params: dict, **kwargs: Any) -> dict[str, Any]:
     s = store()
     return {"counts": s.inbox_counts(),
             "events": s.inbox_list(status=params.get("status") or None, limit=int(params.get("limit") or 100))}
+
+
+def events(params: dict, **kwargs: Any) -> dict[str, Any]:
+    """What kind of thing each of these system events was and which customer it was about, for
+    the one-line label the conversation shows in place of the text the employee read."""
+    s = store()
+    ids = params.get("ids")
+    out: dict[str, Any] = {}
+    for raw in (ids if isinstance(ids, list) else [])[:200]:
+        try:
+            event = s.inbox_get(int(raw))
+        except (TypeError, ValueError):
+            continue
+        if not event:
+            continue
+        company = s.get_company(event["company_id"]) if event.get("company_id") else None
+        out[str(event["id"])] = {
+            "kind": event["kind"], "created_at": event["created_at"],
+            "company": {"id": company["id"], "name": company["name"]} if company else None}
+    return {"events": out}
 
 
 def decisions(params: dict, **kwargs: Any) -> dict[str, Any]:
@@ -353,10 +381,12 @@ METHODS = {
     "emails": emails,
     "email": email,
     "job": job,
+    "job_card": job_card,
     "board": board,
     "tasks": tasks,
     "reasoning": reasoning,
     "inbox": inbox,
+    "events": events,
     "decisions": decisions,
     "decision": decision,
     "reports": reports,

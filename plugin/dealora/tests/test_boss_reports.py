@@ -216,6 +216,20 @@ def test_the_workbench_reads_reports_questions_purposes_and_settings(store, comp
     assert rpc.purposes({"ids": ["live-1", "gone"]})["purposes"] == {"live-1": "查 Brightway 的倉庫位置"}
     assert rpc.purposes({})["purposes"] == {}
 
+    order = store.work_order_add("调研 Acme", "brief", company_id=company["id"], title="調研 Acme")
+    card = rpc.job_card({"id": order["id"]})["job"]
+    assert (card["title"], card["titled"], card["status"], card["company"]["name"]) == ("調研 Acme", True, "running", "Acme Ltd")
+    with pytest.raises(KeyError):
+        rpc.job_card({"id": "t_missing0"})
+
+    about = store.inbox_add("reply", 10, "Acme Ltd 回信", "body", company_id=company["id"])
+    routine = store.inbox_add("idle", 90, "空闲", "body")
+    kinds = rpc.events({"ids": [about["id"], str(routine["id"]), 999, "x"]})["events"]
+    assert kinds[str(about["id"])]["kind"] == "reply" and kinds[str(about["id"])]["company"] == \
+        {"id": company["id"], "name": "Acme Ltd"}
+    assert kinds[str(routine["id"])]["kind"] == "idle" and kinds[str(routine["id"])]["company"] is None
+    assert set(kinds) == {str(about["id"]), str(routine["id"])} and rpc.events({})["events"] == {}
+
     engine = scheduler.Engine(store, bridge=None, home=tmp_path, setting=core.setting, now=lambda: NOW)
     engine.ensure_review()
     monkeypatch.setattr(core, "_engine", engine)
