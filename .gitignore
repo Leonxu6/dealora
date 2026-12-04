@@ -1,0 +1,19 @@
+# secrets
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# dependencies and build output
+node_modules/
+dist/
+out/
+.next/
+__pycache__/
+.venv/
+
+# OS
+.DS_Store
+
+# Hermes fork: its own git repo (branch dealora, upstream NousResearch/hermes-agent)
+/hermes/

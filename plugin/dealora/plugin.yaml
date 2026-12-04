@@ -1,0 +1,34 @@
+name: dealora
+version: 0.2.0
+description: Dealora sales employee harness — one lifelong main session fed from a unified inbox, agenda, sub-agent work orders, enforced rules, guardrails, workbench RPC
+author: Dealora
+provides_tools:
+  - company_add
+  - company_update
+  - company_get
+  - company_list
+  - email_send
+  - email_inbox
+  - email_thread
+  - email_mark_handled
+  - agenda_add
+  - agenda_cancel
+  - agenda_reschedule
+  - agenda_list
+  - decision_ask
+  - decision_resolve
+  - decision_list
+  - answer_later
+  - work_order_list
+  - work_order_get
+  - worklog_get
+provides_hooks:
+  - pre_llm_call
+  - post_llm_call
+  - on_session_end
+  - pre_tool_call
+  - post_tool_call
+  - transform_llm_output
+  - subagent_start
+  - subagent_stop
+  - pre_gateway_dispatch
