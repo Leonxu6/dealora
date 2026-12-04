@@ -1,3 +1,5 @@
+import './conversation/register'
+
 import { useEffect } from 'react'
 
 import { OPEN_JOB_EVENT } from '@/plugins/dealora/api'
@@ -7,6 +9,7 @@ import { WiredPane } from '../contrib/wiring'
 import { DetailPanel } from './detail/detail-panel'
 import { openDetail } from './detail/store'
 import { EmployeeColumn } from './employee-column'
+import { ensureEmployeeChat } from './open-employee-chat'
 import { RightPanel } from './right-panel'
 import { TopLine } from './top-line'
 
@@ -24,6 +27,10 @@ export function ProductShell() {
     document.documentElement.setAttribute('data-product-shell', '')
 
     return () => document.documentElement.removeAttribute('data-product-shell')
+  }, [])
+
+  useEffect(() => {
+    void ensureEmployeeChat()
   }, [])
 
   // A job card in the conversation asks for its job by event (plugins cannot import the shell).

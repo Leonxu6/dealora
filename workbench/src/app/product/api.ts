@@ -30,6 +30,12 @@ export type JobStatus = 'done' | 'failed' | 'lost' | 'partial' | 'running'
 export interface JobSummary {
   id: string
   title: string
+  /** True when the title is the name the employee gave the job herself. */
+  titled?: boolean
+  /** Why it did not complete, as a code. */
+  reason?: null | string
+  /** While it runs: the purpose of the step it took most recently. */
+  doing?: { at: string; purpose: string } | null
   skill: null | string
   status: JobStatus
   company: CompanyRef | null
@@ -61,8 +67,25 @@ export interface Decision {
   company_name?: null | string
   company_slug?: null | string
   options: null | string[]
+  recommendation?: null | string
+  deadline?: null | string
+  default_action?: null | string
+  expired_event?: null | number
   status: string
   answer: null | string
+  created_at: string
+}
+
+export type ReportKind = 'completion' | 'daily' | 'notice' | 'weekly'
+
+export interface Report {
+  id: number
+  kind: ReportKind
+  title: string
+  body: string
+  company_id: null | number
+  company_name?: null | string
+  work_order_id: null | string
   created_at: string
 }
 
@@ -181,6 +204,23 @@ export const useJob = (id: string) =>
     queryKey: key('job', id),
     queryFn: () => call<JobDetail>('job', { id }),
     refetchInterval: query => (query.state.data?.job.status === 'running' ? 3_000 : 30_000)
+  })
+
+export const useReport = (id: number) =>
+  useQuery({
+    queryKey: key('report', id),
+    queryFn: () => call<{ job: JobSummary | null; report: Report }>('report', { id }),
+    retry: false,
+    staleTime: Infinity
+  })
+
+/** One question to the boss; it changes when the boss answers or the deadline passes. */
+export const useDecision = (id: number) =>
+  useQuery({
+    queryKey: key('decision', id),
+    queryFn: () => call<{ decision: Decision }>('decision', { id }).then(r => r.decision),
+    refetchInterval: 15_000,
+    retry: false
   })
 
 export function useRefreshBoard(): () => void {

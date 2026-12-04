@@ -1,6 +1,6 @@
 // Codes from the employee's records turned into what the boss reads.
 
-import type { Board, JobSummary } from './api'
+import type { Board, Decision, JobSummary } from './api'
 import { fill, label, type ProductText } from './messages'
 
 export type JobState = 'done' | 'incomplete' | 'running'
@@ -14,12 +14,22 @@ export function jobState(job: Pick<JobSummary, 'status'>): JobState {
 }
 
 /** Why a job did not complete, in the boss's words (never the stored technical note). */
-export function jobReason(text: ProductText, job: Pick<JobSummary, 'status'>): string {
-  return job.status === 'partial' || job.status === 'failed' || job.status === 'lost' ? text.jobReason[job.status] : ''
+export function jobReason(text: ProductText, job: Pick<JobSummary, 'reason' | 'status'>): string {
+  if (job.status === 'running' || job.status === 'done') {
+    return ''
+  }
+
+  const reasons: Record<string, string> = text.jobReason
+
+  return reasons[job.reason ?? ''] ?? reasons[job.status] ?? ''
 }
 
-/** The short name of a job: what kind of work, for whom; otherwise the first clause of its goal. */
+/** The short name of a job: the one she gave it; for older jobs, what kind of work and for whom. */
 export function jobTitle(text: ProductText, job: JobSummary): string {
+  if (job.titled && job.title) {
+    return job.title
+  }
+
   const skill = job.skill ? label(text.skill, job.skill) : ''
 
   if (skill && job.company?.name) {
@@ -33,6 +43,7 @@ export function jobTitle(text: ProductText, job: JobSummary): string {
 const EVENT_DOING: Record<string, keyof ProductText['top']['doing']> = {
   reply: 'reply',
   agenda_due: 'followUp',
+  decision_due: 'followUp',
   worker_problem: 'blocked',
   daily_review: 'dailyReview',
   boss_followup: 'boss',
@@ -95,4 +106,20 @@ export function statusLine(text: ProductText, board: Board | undefined, failed: 
  */
 export function plainWords(text: ProductText, value: null | string | undefined): string {
   return (value ?? '').replace(/\bweb_search\b\s*/g, text.customer.webSearch)
+}
+
+/** The nearest deadline first; questions without one after them, longest-waiting first. */
+export function byUrgency(
+  a: Pick<Decision, 'created_at' | 'deadline'>,
+  b: Pick<Decision, 'created_at' | 'deadline'>
+): number {
+  if (a.deadline && b.deadline) {
+    return Date.parse(a.deadline) - Date.parse(b.deadline) || a.created_at.localeCompare(b.created_at)
+  }
+
+  if (a.deadline || b.deadline) {
+    return a.deadline ? -1 : 1
+  }
+
+  return a.created_at.localeCompare(b.created_at)
 }

@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest'
 
 import type { Board, JobSummary } from './api'
 import { boundedLinks, isPast, pageLabel, since, span, when } from './format'
-import { doingLabel, employeeStatus, jobReason, jobState, jobTitle, plainWords, statusLine } from './labels'
+import {
+  byUrgency,
+  doingLabel,
+  employeeStatus,
+  jobReason,
+  jobState,
+  jobTitle,
+  plainWords,
+  statusLine
+} from './labels'
 import { fill, label, productText } from './messages'
 import { en } from './messages/en'
 import { zh } from './messages/zh'
@@ -103,6 +112,30 @@ describe('labels', () => {
 
     expect(jobReason(text, job({ status: 'lost', note: '网关重启时它还在跑，已中断' }))).toBe('系統重新啟動時中斷')
     expect(jobReason(text, job())).toBe('')
+  })
+
+  it('uses the name she gave a job, and the reason recorded for one that did not complete', () => {
+    expect(jobTitle(text, job({ title: '替 Brightway 找五家潛在客戶', titled: true }))).toBe('替 Brightway 找五家潛在客戶')
+    expect(jobReason(text, job({ status: 'failed', reason: 'stopped_early' }))).toBe(text.jobReason.stopped_early)
+    expect(jobReason(text, job({ status: 'lost', reason: 'restart' }))).toBe(text.jobReason.restart)
+    expect(jobReason(text, job({ status: 'failed', reason: 'something_new' }))).toBe(text.jobReason.failed)
+    expect(jobReason(text, job({ status: 'done', reason: 'stopped_early' }))).toBe('')
+  })
+
+  it('puts the question with the nearest deadline first, then the ones without a deadline', () => {
+    const asked = [
+      { id: 'no deadline, older', created_at: '2026-12-01T09:00:00+08:00', deadline: null },
+      { id: 'due later', created_at: '2026-12-03T09:00:00+08:00', deadline: '2026-12-06T18:00:00+08:00' },
+      { id: 'due first', created_at: '2026-12-04T09:00:00+08:00', deadline: '2026-12-05T02:00:00+00:00' },
+      { id: 'no deadline, newer', created_at: '2026-12-02T09:00:00+08:00', deadline: null }
+    ]
+
+    expect([...asked].sort(byUrgency).map(item => item.id)).toEqual([
+      'due first',
+      'due later',
+      'no deadline, older',
+      'no deadline, newer'
+    ])
   })
 
   it('shows the plain word where an old record names a tool', () => {

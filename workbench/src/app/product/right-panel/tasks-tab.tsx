@@ -16,7 +16,9 @@ export function jobMeta(text: ProductText, job: JobSummary, now: Date): string {
   const state = jobState(job)
 
   if (state === 'running') {
-    return fill(text.tasks.elapsed, { time: since(text, job.created_at, now) })
+    return [fill(text.tasks.elapsed, { time: since(text, job.created_at, now) }), job.doing?.purpose ?? '']
+      .filter(Boolean)
+      .join(' · ')
   }
 
   const finished = when(text, job.finished_at ?? job.created_at, now)

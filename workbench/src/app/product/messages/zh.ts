@@ -49,7 +49,22 @@ export const zh: ProductText = {
     less: '收起详情',
     answerWithOption: '关于「{title}」，我的决定是：{option}',
     answerPrefix: '关于「{title}」：',
+    recommendation: 'Dora 的建议',
+    deadline: '期限：{time}',
+    overdue: '已过期限',
+    defaultAction: '到期未回复时',
+    resolved: '已决定',
+    expired: '已按到期做法处理',
     sent: '已发送给 Dora'
+  },
+  report: {
+    kind: { notice: '即时通报', completion: '完成汇报', daily: '每日汇报', weekly: '每周汇报' },
+    question: '请示',
+    options: '可选方案',
+    openJob: '查看这项工作',
+    openCustomer: '查看客户',
+    inPanel: '可在右侧「待你决定」回复',
+    missing: '这条内容已不存在。'
   },
   tabs: { tasks: '任务', customers: '客户', emails: '邮件' },
   tasks: {
@@ -67,6 +82,10 @@ export const zh: ProductText = {
   },
   jobStatus: { running: '进行中', done: '已完成', incomplete: '未完成' },
   jobReason: {
+    not_dispatched: '未能派出',
+    stopped_early: '中途停止，没有交回结果',
+    bad_format: '交回的结果不完整',
+    restart: '系统重新启动时中断',
     partial: '只完成了一部分',
     failed: '未能完成',
     lost: '系统重新启动时中断'

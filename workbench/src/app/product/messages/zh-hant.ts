@@ -49,7 +49,22 @@ export const zhHant = {
     less: '收起詳情',
     answerWithOption: '關於「{title}」，我的決定是：{option}',
     answerPrefix: '關於「{title}」：',
+    recommendation: 'Dora 的建議',
+    deadline: '期限：{time}',
+    overdue: '已過期限',
+    defaultAction: '到期未回覆時',
+    resolved: '已決定',
+    expired: '已按到期做法處理',
     sent: '已傳送給 Dora'
+  },
+  report: {
+    kind: { notice: '即時通報', completion: '完成匯報', daily: '每日匯報', weekly: '每週匯報' },
+    question: '請示',
+    options: '可選方案',
+    openJob: '查看這項工作',
+    openCustomer: '查看客戶',
+    inPanel: '可在右方「待你決定」回覆',
+    missing: '這則內容已不存在。'
   },
   tabs: { tasks: '任務', customers: '客戶', emails: '郵件' },
   tasks: {
@@ -67,6 +82,10 @@ export const zhHant = {
   },
   jobStatus: { running: '進行中', done: '已完成', incomplete: '未完成' },
   jobReason: {
+    not_dispatched: '未能派出',
+    stopped_early: '中途停止，未交回結果',
+    bad_format: '交回的結果不完整',
+    restart: '系統重新啟動時中斷',
     partial: '只完成了一部分',
     failed: '未能完成',
     lost: '系統重新啟動時中斷'

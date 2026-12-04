@@ -49,7 +49,22 @@ export const en: ProductText = {
     less: 'Hide details',
     answerWithOption: 'About "{title}", my decision is: {option}',
     answerPrefix: 'About "{title}": ',
+    recommendation: 'Dora recommends',
+    deadline: 'Reply by {time}',
+    overdue: 'Past the deadline',
+    defaultAction: 'If there is no reply by then',
+    resolved: 'Decided',
+    expired: 'Handled the way Dora said she would',
     sent: 'Sent to Dora'
+  },
+  report: {
+    kind: { notice: 'Update', completion: 'Work finished', daily: 'Daily report', weekly: 'Weekly report' },
+    question: 'Needs your decision',
+    options: 'Options',
+    openJob: 'Open this piece of work',
+    openCustomer: 'Open the customer',
+    inPanel: 'Reply under “Waiting for you” on the right',
+    missing: 'This item no longer exists.'
   },
   tabs: { tasks: 'Tasks', customers: 'Customers', emails: 'Emails' },
   tasks: {
@@ -67,6 +82,10 @@ export const en: ProductText = {
   },
   jobStatus: { running: 'In progress', done: 'Done', incomplete: 'Not completed' },
   jobReason: {
+    not_dispatched: 'Could not be started',
+    stopped_early: 'Stopped before handing in a result',
+    bad_format: 'The result handed in was incomplete',
+    restart: 'Interrupted by a system restart',
     partial: 'Only partly completed',
     failed: 'Could not be completed',
     lost: 'Interrupted by a system restart'

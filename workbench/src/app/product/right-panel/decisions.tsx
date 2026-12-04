@@ -7,7 +7,8 @@ import { cn } from '@/lib/utils'
 
 import { type Decision, useBoard } from '../api'
 import { openDetail } from '../detail/store'
-import { since } from '../format'
+import { isPast, since, when } from '../format'
+import { byUrgency } from '../labels'
 import { fill, useProductText } from '../messages'
 import { META_CLASS, Quiet, useNow } from '../parts'
 import { draftToEmployee, sendToEmployee } from '../send-to-employee'
@@ -18,6 +19,8 @@ function DecisionItem({ decision, now }: { decision: Decision; now: Date }) {
   const [picked, setPicked] = useState<null | string>(null)
   const [sent, setSent] = useState(false)
   const options = decision.options ?? []
+  const overdue = isPast(decision.deadline, now)
+  const more = Boolean(decision.detail || decision.default_action)
 
   const send = () => {
     if (picked === null) {
@@ -46,16 +49,35 @@ function DecisionItem({ decision, now }: { decision: Decision; now: Date }) {
             {decision.company_name}
           </RowButton>
         ) : null}
-        <span>{fill(text.decisions.waiting, { time: since(text, decision.created_at, now) })}</span>
-        {decision.detail ? (
+        {decision.deadline ? (
+          <span className={cn(overdue && 'text-amber-600')}>
+            {fill(text.decisions.deadline, { time: when(text, decision.deadline, now) })}
+            {overdue ? ` · ${text.decisions.overdue}` : ''}
+          </span>
+        ) : (
+          <span>{fill(text.decisions.waiting, { time: since(text, decision.created_at, now) })}</span>
+        )}
+        {more ? (
           <Button onClick={() => setOpen(value => !value)} size="inline" variant="text">
             {open ? text.decisions.less : text.decisions.more}
           </Button>
         ) : null}
       </div>
-      {open && decision.detail ? (
-        <div className="mt-2 whitespace-pre-wrap break-words text-xs leading-relaxed text-(--ui-text-secondary)">
-          {decision.detail}
+      {open && more ? (
+        <div className="mt-2 space-y-1.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-(--ui-text-secondary)">
+          {decision.detail ? <div>{decision.detail}</div> : null}
+          {decision.default_action ? (
+            <div>
+              <span className="text-(--ui-text-tertiary)">{text.decisions.defaultAction}：</span>
+              {decision.default_action}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {decision.recommendation ? (
+        <div className="mt-2 break-words text-xs leading-relaxed text-(--ui-text-secondary)">
+          <span className="text-(--ui-text-tertiary)">{text.decisions.recommendation}：</span>
+          {decision.recommendation}
         </div>
       ) : null}
       {sent ? (
@@ -105,8 +127,7 @@ export function Decisions() {
   const text = useProductText()
   const { data: board } = useBoard()
   const now = useNow()
-  // No deadlines are recorded yet, so the one that has waited longest comes first.
-  const decisions = [...(board?.decisions ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at))
+  const decisions = [...(board?.decisions ?? [])].sort(byUrgency)
 
   return (
     <section className="flex max-h-[46%] min-h-0 shrink-0 flex-col border-b border-(--ui-stroke-tertiary)">
