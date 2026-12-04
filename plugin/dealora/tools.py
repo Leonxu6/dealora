@@ -1,0 +1,558 @@
+"""Tool handlers. Each takes (args, **kwargs) and returns a JSON string, errors included.
+
+Messages the employee reads (errors, notes, next-step hints) are in Chinese, like the schemas.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import math
+from datetime import datetime, timedelta
+from typing import Any
+
+from . import core
+from .core import json_out, store
+from .store import DuplicateEmail
+
+logger = logging.getLogger(__name__)
+
+PAST_GRACE = timedelta(minutes=5)      # a reminder may be set this far in the past, no further
+ORDER_STATUSES = ("running", "done", "partial", "failed", "lost")
+DECISION_STATUSES = ("pending", "resolved", "cancelled")
+_CLOSED_WORDS = {"done": "做完了", "cancelled": "取消了"}
+
+NEXT_DECISION_ASKED = "已记下。在对话里告诉老板一次，然后继续做别的事，不要停下来等。"
+NEXT_DECISION_RESOLVED = "已记下老板的决定。现在按这个决定去执行；关联的公司记得留好下一步。"
+NEXT_ANSWER_LATER = "已记下。先把手头的事做完，这一轮结束后系统会提醒你回答老板。"
+
+
+def _guard(fn):
+    def wrapper(args: dict, **kwargs: Any) -> str:
+        try:
+            return fn(args or {}, **kwargs)
+        except (KeyError, ValueError, PermissionError) as exc:
+            return json_out(error=str(exc).strip("'\""))
+        except Exception as exc:  # never crash the agent loop
+            logger.exception("dealora tool %s failed", fn.__name__)
+            return json_out(error=f"{type(exc).__name__}: {exc}")
+    wrapper.__name__ = fn.__name__
+    return wrapper
+
+
+def _text(args: dict, key: str) -> str:
+    return str(args.get(key) or "").strip()
+
+
+def _id(args: dict, key: str = "id") -> int:
+    value = args.get(key)
+    try:
+        if value is None or isinstance(value, bool):
+            raise ValueError
+        if isinstance(value, float) and value.is_integer():
+            return int(value)
+        return int(str(value).strip().lstrip("#"))
+    except ValueError:
+        raise ValueError(f"{key} 要填编号（数字）") from None
+
+
+def _company(ref: Any) -> dict[str, Any]:
+    if ref in (None, ""):
+        raise ValueError("company 必填：写公司的 id、代号或完整名称")
+    company = store().get_company(ref)
+    if not company:
+        raise KeyError(f"客户库里没有 {ref!r} 这家公司；新公司先用 company_add 加进去")
+    return company
+
+
+def _optional_company(args: dict) -> dict[str, Any] | None:
+    return _company(args["company"]) if args.get("company") not in (None, "") else None
+
+
+def _brief(c: dict[str, Any]) -> dict[str, Any]:
+    keys = ("id", "slug", "name", "website", "industry", "stage", "fit", "need", "contact_email",
+            "do_not_contact", "last_intent", "next_action", "next_action_at", "close_reason", "updated_at")
+    return {k: c.get(k) for k in keys}
+
+
+def _notes_file(company: dict[str, Any]) -> str:
+    """Where this company's research note lives: the path already on record, else its place on the desk.
+    Given as an absolute path, because the session's working directory is not the desk."""
+    return company.get("notes_path") or str(core.desk() / "companies" / f"{company['slug']}.md")
+
+
+def _named(row: dict[str, Any]) -> dict[str, Any]:
+    """Rows the store returns without the company join get the company's name and slug here."""
+    if row.get("company_id") and "company_name" not in row:
+        company = store().get_company(row["company_id"]) or {}
+        return {**row, "company_name": company.get("name"), "company_slug": company.get("slug")}
+    return row
+
+
+# ---------------------------------------------------------------- companies
+
+@_guard
+def company_add(args: dict, **kwargs: Any) -> str:
+    name = _text(args, "name")
+    if not name:
+        raise ValueError("name 必填：公司名称")
+    fields = {k: args.get(k) for k in ("website", "industry", "location", "need", "evidence", "source") if args.get(k)}
+    record = store().add_company(name, **fields)
+    return json_out(company=_brief(record), already_exists=bool(record.get("already_exists")),
+                    notes_file=_notes_file(record))
+
+
+@_guard
+def company_update(args: dict, **kwargs: Any) -> str:
+    company = _company(args.get("company"))
+    fields = {k: v for k, v in args.items() if k != "company" and v is not None}
+    if "do_not_contact" in fields:
+        fields["do_not_contact"] = 1 if fields["do_not_contact"] else 0
+    closing = fields.get("stage") == "closed"
+    if closing and not (fields.get("close_reason") or company.get("close_reason")):
+        raise ValueError("结案必须写 close_reason：为什么不再跟这家公司")
+    s = store()
+    record = s.update_company(company["id"], **fields)
+    cancelled = 0
+    if closing:
+        cancelled = s.agenda_cancel_company(company["id"], reason="公司已结案")
+    elif fields.get("do_not_contact"):
+        cancelled = s.agenda_cancel_company(company["id"], kind="follow_up", reason="公司已标记为不再联系")
+    return json_out(company=_brief(record), **({"agenda_cancelled": cancelled} if cancelled else {}))
+
+
+@_guard
+def company_get(args: dict, **kwargs: Any) -> str:
+    company = _company(args.get("company"))
+    s = store()
+    return json_out(
+        company=company,
+        notes_file=_notes_file(company),
+        history=s.company_events(company["id"], limit=20),
+        emails=[{k: m[k] for k in ("id", "direction", "kind", "subject", "body", "created_at", "intent", "status")}
+                for m in s.thread(company["id"])],
+        agenda=[{k: a.get(k) for k in ("id", "title", "due_at", "kind", "skill", "note")}
+                for a in s.agenda_list(company_id=company["id"])],
+        work_orders=[{"id": o["id"], "goal": _short(o["goal"]), "status": o["status"], "created_at": o["created_at"]}
+                     for o in s.work_order_list(company_id=company["id"], limit=5)],
+    )
+
+
+@_guard
+def company_list(args: dict, **kwargs: Any) -> str:
+    s = store()
+    rows = s.list_companies(stage=args.get("stage"), query=args.get("query"), limit=int(args.get("limit") or 30))
+    return json_out(counts=s.stage_counts(), companies=[_brief(r) for r in rows])
+
+
+# ---------------------------------------------------------------- email (simulated mailbox)
+
+def _send_window_problem() -> str | None:
+    from . import worklog
+    now = core.now()
+    if worklog.can_send_now(core.setting("send_window", "always"), now):
+        return None
+    return (f"现在是香港时间周{'一二三四五六日'[now.weekday()]} {now:%H:%M}，不在工作时间（周一到周五 9:00–18:00）。"
+            "请用 agenda_add 排一条下一个工作日 9:00 以后的日程，到点再发。")
+
+
+def _duplicate_problem(s: Any, company: dict[str, Any], kind: str, in_reply_to: int | None) -> str:
+    """DuplicateEmail in words the employee can act on, naming the email that already went out."""
+    sent = [m for m in s.thread(company["id"]) if m["direction"] == "out"]
+    if kind == "reply":
+        sent = [m for m in sent if m["in_reply_to"] == in_reply_to]
+    which = f"（邮件 #{sent[0]['id']}）" if sent else ""
+    if kind == "reply":
+        return f"这封来信已经回复过了{which}，不要重复回复。确实还要补发一封，用 kind=follow_up。"
+    return f"这家公司已经发过首封了{which}。要再联系请用 kind=follow_up，回对方的来信用 kind=reply。"
+
+
+@_guard
+def email_send(args: dict, **kwargs: Any) -> str:
+    company = _company(args.get("company"))
+    kind = args.get("kind") or "first"
+    if kind not in ("first", "follow_up", "reply"):
+        raise ValueError("kind 只能是 first、follow_up 或 reply")
+    problem = _send_window_problem()
+    if problem:
+        raise ValueError(problem)
+    if company.get("do_not_contact"):
+        raise PermissionError(f"{company['name']} 要求过不要再联系，不能给它发信")
+    to = (args.get("to") or company.get("contact_email") or "").strip()
+    if not to:
+        raise ValueError(f"{company['name']} 还没有 contact_email，先找到联系方式（find-contact 技能）再发")
+    subject, body = _text(args, "subject"), _text(args, "body")
+    if not subject or not body:
+        raise ValueError("subject 和 body 都必填")
+    s = store()
+    in_reply_to = None
+    if kind == "reply":
+        inbound = [m for m in s.thread(company["id"]) if m["direction"] == "in"]
+        in_reply_to = inbound[-1]["id"] if inbound else None
+    try:
+        # The store refuses a second first email, or a second reply to one inbound email, inside the
+        # same transaction as the insert: two sub-agents or a re-fed event still send only one.
+        email = s.send_email(company["id"], to, subject, body, from_addr=core.sender(), kind=kind,
+                             in_reply_to=in_reply_to)
+    except DuplicateEmail:
+        raise PermissionError(_duplicate_problem(s, company, kind, in_reply_to)) from None
+
+    # The harness, not the model, owns "chase it if they don't answer".
+    s.agenda_cancel_company(company["id"], kind="follow_up", reason=f"又发出了邮件 #{email['id']}，跟进重新计时")
+    if company["stage"] in ("demo_booked", "closed"):
+        # A booked demo needs no chasing (the meeting's own reminders carry the next step); nor does a closed company.
+        return json_out(sent=True, email_id=email["id"], to=to, follow_up=None)
+    thread = s.thread(company["id"])
+    sent_count = sum(1 for m in thread if m["direction"] == "out")
+    follow_ups_sent = sum(1 for m in thread if m["direction"] == "out" and m["kind"] == "follow_up")
+    if kind != "reply" and follow_ups_sent >= 2:
+        note = "已经跟进过两次：到期仍没回就结案"
+    else:
+        note = "到期没回就跟进" if kind != "reply" else "对方回过信，到期没再回就跟进一次"
+    now = core.now()
+    reminder = s.agenda_add(
+        f"跟进 {company['name']}（{note}）", core.iso(now + timedelta(hours=core.follow_up_hours())),
+        note=(f"{now:%m-%d %H:%M} 给 {company['name']} 发了信（邮件 #{email['id']}，已发 {sent_count} 封）。"
+              "先看对方有没有回；没回就按 follow-up 技能处理。"),
+        company_id=company["id"], kind="follow_up", skill="follow-up", created_by="system",
+    )
+    updates: dict[str, Any] = {"next_action": f"等回复；{note}", "next_action_at": reminder["due_at"]}
+    if kind == "first" and company["stage"] in ("new", "researched", "needs_contact"):
+        updates["stage"] = "emailed"
+    s.update_company(company["id"], **updates)
+    return json_out(sent=True, email_id=email["id"], to=to,
+                    follow_up={k: reminder[k] for k in ("id", "title", "due_at")})
+
+
+@_guard
+def email_inbox(args: dict, **kwargs: Any) -> str:
+    rows = store().inbox(unread_only=not args.get("include_handled"))
+    return json_out(emails=[{k: m[k] for k in ("id", "company_name", "company_slug", "from_addr", "subject",
+                                              "body", "created_at", "status", "intent")} for m in rows])
+
+
+@_guard
+def email_thread(args: dict, **kwargs: Any) -> str:
+    company = _company(args.get("company"))
+    return json_out(company=company["name"], emails=store().thread(company["id"]))
+
+
+@_guard
+def email_mark_handled(args: dict, **kwargs: Any) -> str:
+    s = store()
+    email_id = _id(args, "email_id")
+    email = s.get_email(email_id)
+    if not email or email["direction"] != "in":
+        raise KeyError(f"没有编号 #{email_id} 的来信")
+    intent = args.get("intent")
+    s.mark_email_handled(email["id"], intent)
+    company = s.get_company(email["company_id"])
+    updates: dict[str, Any] = {"last_intent": intent}
+    if intent == "unsubscribe":
+        updates.update(do_not_contact=1, stage="closed", close_reason="对方要求不要再联系")
+    elif intent == "meeting_agreed":
+        updates["stage"] = "demo_booked"
+    elif company["stage"] in ("emailed", "new", "researched", "needs_contact"):
+        updates["stage"] = "replied"
+    record = s.update_company(company["id"], **updates)
+    cancelled = 0
+    if intent == "unsubscribe":
+        cancelled = s.agenda_cancel_company(company["id"], reason="对方要求不要再联系，公司已结案")
+    elif intent == "meeting_agreed":
+        cancelled = s.agenda_cancel_company(company["id"], kind="follow_up", reason="对方已同意见面")
+    return json_out(handled=email["id"], company=_brief(record), **({"agenda_cancelled": cancelled} if cancelled else {}))
+
+
+# ---------------------------------------------------------------- agenda (timed reminders)
+
+def _when(args: dict) -> datetime:
+    """The time a reminder is due: exactly one of due_at (ISO-8601) or in_hours, and not in the past."""
+    at, hours = args.get("due_at"), args.get("in_hours")
+    has_at, has_hours = at not in (None, ""), hours not in (None, "")
+    if has_at == has_hours:
+        raise ValueError("due_at 和 in_hours 必须给一个，且只能给一个")
+    now = core.now()
+    if has_hours:
+        try:
+            if isinstance(hours, bool):
+                raise ValueError
+            delta = float(hours)
+            if not math.isfinite(delta):
+                raise ValueError
+        except (TypeError, ValueError):
+            raise ValueError("in_hours 要填数字（小时，可以是小数，例如 0.5、48）") from None
+        due = now + timedelta(hours=delta)
+    else:
+        try:
+            due = core.parse_when(str(at))
+        except ValueError:
+            raise ValueError(f"due_at 不是有效的 ISO-8601 时间：{at!r}（例：2026-12-04T09:30）") from None
+    if due < now - PAST_GRACE:
+        raise ValueError(f"这个时间（{core.iso(due)}）已经过去了，现在是香港时间 {now:%Y-%m-%d %H:%M}。日程要排在将来。")
+    return due
+
+
+def _agenda_row(item: dict[str, Any]) -> dict[str, Any]:
+    return {"id": item["id"], "title": item["title"], "due_at": item["due_at"], "company": item.get("company_name"),
+            "company_slug": item.get("company_slug"), "kind": item["kind"], "skill": item.get("skill")}
+
+
+def _reminder(item: dict[str, Any]) -> dict[str, Any]:
+    return {**_agenda_row(_named(item)), "note": item.get("note"), "status": item["status"]}
+
+
+def _live_reminder(agenda_id: int) -> dict[str, Any]:
+    item = store().agenda_get(agenda_id)
+    if not item:
+        raise KeyError(f"没有日程 #{agenda_id}；用 agenda_list 看现有的日程")
+    return item
+
+
+def _handed(s: Any, item: dict[str, Any]) -> bool:
+    """Already carried to her by an inbox event that is still queued or being handled."""
+    if item["status"] != "due" or not item.get("inbox_id"):
+        return False
+    event = s.inbox_get(item["inbox_id"])
+    return bool(event and event["status"] in ("pending", "delivered", "running"))
+
+
+@_guard
+def agenda_add(args: dict, **kwargs: Any) -> str:
+    title = _text(args, "title")
+    if not title:
+        raise ValueError("title 必填：写清楚到点要做什么")
+    company = _optional_company(args)
+    if company and company.get("do_not_contact") and company.get("stage") == "closed":
+        raise PermissionError(f"{company['name']} 已结案并且要求过不再联系，不能再给它排日程")
+    due = _when(args)
+    s = store()
+    item = s.agenda_add(title, core.iso(due), note=_text(args, "note") or None,
+                        company_id=company["id"] if company else None, kind="next_step" if company else "reminder",
+                        skill=_text(args, "skill") or None, created_by="dora")
+    if company:
+        s.update_company(company["id"], next_action=item["title"], next_action_at=item["due_at"])
+    out: dict[str, Any] = {"reminder": _reminder(item)}
+    if item.get("already_exists"):
+        out["note"] = "已有一条相同的日程，没有重复添加"
+    return json_out(**out)
+
+
+@_guard
+def agenda_cancel(args: dict, **kwargs: Any) -> str:
+    agenda_id = _id(args)
+    reason = _text(args, "reason")
+    if not reason:
+        raise ValueError("reason 必填：写明这条日程为什么不需要了")
+    item = _live_reminder(agenda_id)
+    if item["status"] not in ("open", "due"):
+        return json_out(cancelled=False, reminder=_reminder(item),
+                        note=f"这条日程已经{_CLOSED_WORDS.get(item['status'], item['status'])}，不用再取消")
+    if item["kind"] == "recurring":
+        # The scheduler only re-creates the daily review at boot: cancelled, it would stop coming.
+        raise PermissionError("这是系统的周期日程，不能取消；这一次不做就用 agenda_reschedule 改期")
+    s = store()
+    item = s.agenda_cancel(agenda_id, reason)
+    if item["company_id"]:
+        s.add_event(item["company_id"], "note", {"agenda_cancelled": agenda_id, "title": item["title"], "reason": reason})
+    return json_out(cancelled=True, reminder=_reminder(item))
+
+
+@_guard
+def agenda_reschedule(args: dict, **kwargs: Any) -> str:
+    agenda_id = _id(args)
+    item = _live_reminder(agenda_id)
+    if item["status"] not in ("open", "due"):
+        raise PermissionError(f"日程 #{agenda_id} 已经{_CLOSED_WORDS.get(item['status'], item['status'])}，"
+                              "不能改期；还要做就用 agenda_add 新排一条")
+    due = _when(args)
+    why = _text(args, "note")
+    # The store replaces the note with the one given; keep what the reminder already says and add to it.
+    note = "\n".join(part for part in (item.get("note"), f"改期：{why}") if part) if why else None
+    s = store()
+    moved = s.agenda_reschedule(agenda_id, core.iso(due), note=note)
+    if item["company_id"]:
+        company = s.get_company(item["company_id"])
+        if company and company.get("next_action_at") == item["due_at"]:   # this reminder is its recorded next step
+            s.update_company(company["id"], next_action_at=moved["due_at"])
+    return json_out(rescheduled=True, reminder=_reminder(moved))
+
+
+@_guard
+def agenda_list(args: dict, **kwargs: Any) -> str:
+    company = _optional_company(args)
+    try:
+        days = 7 if args.get("days") in (None, "") else int(float(args["days"]))
+    except (TypeError, ValueError):
+        raise ValueError("days 要填数字（later 看未来几天）") from None
+    if days < 0:
+        raise ValueError("days 不能是负数")
+    s = store()
+    now = core.now()
+    day_end = now.replace(hour=23, minute=59, second=59, microsecond=0)
+    horizon = day_end + timedelta(days=days)
+    overdue, today, later, not_shown = [], [], [], 0
+    for item in s.agenda_list(company_id=company["id"] if company else None, limit=500):
+        due = core.parse_when(item["due_at"])
+        row = _agenda_row(item)
+        if due <= now:
+            if _handed(s, item):
+                row["handed"] = True
+            overdue.append(row)
+        elif due <= day_end:
+            today.append(row)
+        elif due <= horizon:
+            later.append(row)
+        else:
+            not_shown += 1
+    out: dict[str, Any] = {"now": core.iso(now)}
+    if company:
+        out["company"] = company["name"]
+    return json_out(**out, overdue=overdue, today=today, later=later, later_not_shown=not_shown,
+                    counts=s.agenda_counts(now.isoformat(timespec="seconds"), day_end.isoformat(timespec="seconds")))
+
+
+# ---------------------------------------------------------------- waiting for the boss
+
+def _options(value: Any) -> list[str] | None:
+    if isinstance(value, str):      # some models send the list as a JSON string, or a single option as text
+        try:
+            parsed = json.loads(value)
+        except ValueError:
+            parsed = None
+        value = parsed if isinstance(parsed, list) else [value]
+    if not isinstance(value, (list, tuple)):
+        return None
+    options = [str(option).strip() for option in value if str(option).strip()]
+    return options or None
+
+
+def _decision(row: dict[str, Any]) -> dict[str, Any]:
+    row = _named(row)
+    return {"id": row["id"], "title": row["title"], "detail": row.get("detail"), "company": row.get("company_name"),
+            "company_slug": row.get("company_slug"), "options": row.get("options"), "status": row["status"],
+            "answer": row.get("answer"), "created_at": row["created_at"], "resolved_at": row.get("resolved_at")}
+
+
+@_guard
+def decision_ask(args: dict, **kwargs: Any) -> str:
+    title, detail = _text(args, "title"), _text(args, "detail")
+    if not title or not detail:
+        raise ValueError("title 和 detail 都必填：要老板决定什么，以及背景和你的建议")
+    company = _optional_company(args)
+    row = store().decision_add(title, detail, company_id=company["id"] if company else None,
+                               options=_options(args.get("options")), source="dora")
+    out: dict[str, Any] = {"decision_id": row["id"], "next": NEXT_DECISION_ASKED}
+    if row.get("already_exists"):
+        out["note"] = f"这件事已经记过了（#{row['id']}，还在等老板决定），没有重复记录"
+    return json_out(**out)
+
+
+@_guard
+def decision_resolve(args: dict, **kwargs: Any) -> str:
+    decision_id = _id(args)
+    answer = _text(args, "answer")
+    if not answer:
+        raise ValueError("answer 必填：老板的决定是什么")
+    row = store().decision_resolve(decision_id, answer)
+    if row is None:
+        raise KeyError(f"没有编号 #{decision_id} 的等老板决定；用 decision_list 看现有的")
+    if row["status"] != "resolved" or row["answer"] != answer:
+        # The store only resolves a pending one; anything else comes back as it was.
+        return json_out(resolved=False, decision=_decision(row), note="这件事之前已经有结论了，没有改动")
+    return json_out(resolved=True, decision=_decision(row), next=NEXT_DECISION_RESOLVED)
+
+
+@_guard
+def decision_list(args: dict, **kwargs: Any) -> str:
+    status = _text(args, "status") or "pending"
+    if status != "all" and status not in DECISION_STATUSES:
+        raise ValueError(f"status 只能是 {'、'.join(DECISION_STATUSES)} 或 all")
+    rows = store().decision_list(status=None if status == "all" else status)
+    return json_out(status=status, decisions=[_decision(r) for r in rows])
+
+
+@_guard
+def answer_later(args: dict, **kwargs: Any) -> str:
+    question = _text(args, "question")
+    if not question:
+        raise ValueError("question 必填：老板问了什么")
+    s = store()
+    turn = s.turn_running()
+    row = s.boss_question_add(question, context=_text(args, "doing") or None, source="tool",
+                              turn_id=turn["turn_id"] if turn else None)
+    out: dict[str, Any] = {"question_id": row["id"], "next": NEXT_ANSWER_LATER}
+    if row.get("already_exists") and row["question"] != question:
+        # The store keeps one open question per turn: say so instead of losing the second one silently.
+        out["note"] = f"这一轮已经记过一个问题（「{row['question']}」），系统每轮只记一个；回答老板时把这个新问题一起答了。"
+    return json_out(**out)
+
+
+# ---------------------------------------------------------------- work orders (jobs handed to sub-agents)
+
+def _short(text: str | None, limit: int = 80) -> str:
+    text = text or ""
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+@_guard
+def work_order_list(args: dict, **kwargs: Any) -> str:
+    status = _text(args, "status") or None
+    if status and status not in ORDER_STATUSES:
+        raise ValueError(f"status 只能是 {'、'.join(ORDER_STATUSES)}")
+    company = _optional_company(args)
+    rows = store().work_order_list(status=status, company_id=company["id"] if company else None)
+    return json_out(work_orders=[
+        {"id": o["id"], "goal": _short(o["goal"]), "company": o.get("company_name"), "skill": o.get("skill"),
+         "status": o["status"], "created_at": o["created_at"], "finished_at": o.get("finished_at")} for o in rows])
+
+
+@_guard
+def work_order_get(args: dict, **kwargs: Any) -> str:
+    order_id = _text(args, "id")
+    order = store().work_order_get(order_id) if order_id else None
+    if not order:
+        raise KeyError(f"没有派工单 {order_id or '（id 没填）'}；用 work_order_list 看现有的")
+    out = {k: order.get(k) for k in ("id", "goal", "skill", "status", "brief", "created_at", "finished_at",
+                                     "duration_ms", "child_session", "tools", "note")}
+    out["company"], out["company_slug"] = order.get("company_name"), order.get("company_slug")
+    if order.get("result") not in (None, ""):
+        out["result"] = order["result"]            # parsed by the store when it is valid JSON
+    elif order.get("result_raw"):
+        out["result_raw"] = order["result_raw"]    # what the sub-agent said, when it did not fit the format
+    return json_out(work_order=out)
+
+
+# ---------------------------------------------------------------- work log
+
+@_guard
+def worklog_get(args: dict, **kwargs: Any) -> str:
+    from . import worklog
+    day = _text(args, "date")
+    try:
+        day = datetime.strptime(day, "%Y-%m-%d").strftime("%Y-%m-%d") if day else core.now().strftime("%Y-%m-%d")
+    except ValueError:
+        raise ValueError("date 要写成 YYYY-MM-DD，例如 2026-12-03") from None
+    return json_out(date=day, worklog=worklog.render(core.store(), day, core.number("usd_cny")))
+
+
+HANDLERS = {
+    "company_add": company_add,
+    "company_update": company_update,
+    "company_get": company_get,
+    "company_list": company_list,
+    "email_send": email_send,
+    "email_inbox": email_inbox,
+    "email_thread": email_thread,
+    "email_mark_handled": email_mark_handled,
+    "agenda_add": agenda_add,
+    "agenda_cancel": agenda_cancel,
+    "agenda_reschedule": agenda_reschedule,
+    "agenda_list": agenda_list,
+    "decision_ask": decision_ask,
+    "decision_resolve": decision_resolve,
+    "decision_list": decision_list,
+    "answer_later": answer_later,
+    "work_order_list": work_order_list,
+    "work_order_get": work_order_get,
+    "worklog_get": worklog_get,
+}
