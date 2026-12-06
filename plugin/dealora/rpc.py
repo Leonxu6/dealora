@@ -358,10 +358,9 @@ def context(params: dict, **kwargs: Any) -> dict[str, Any]:
     """What the employee knows right now: job description, memory, skills, knowledge files."""
     home = core.hermes_home()
     soul = home / "SOUL.md"
-    employee_skills = soul.resolve().parent / "skills" if soul.is_symlink() else None
     skills = []
-    for base, source in ((employee_skills, "employee"), (home / "skills", "profile")):
-        if base and base.is_dir():
+    for base, source in ((core.skills_dir(), "employee"), (home / "skills", "profile")):
+        if base.is_dir():
             for md in sorted(base.rglob("SKILL.md")):
                 if "/." in str(md.relative_to(base)):
                     continue

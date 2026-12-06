@@ -115,9 +115,10 @@ def worklog_dir() -> Path:
 
 
 def skills_dir() -> Path:
-    """Where the employee's skills live: the repo's employee/skills (this file sits in <repo>/plugin/dealora)."""
+    """Where the employee's skills live: <profile home>/employee/skills, which setup renders from
+    the templates and the company profile (employee/onboard.py)."""
     override = setting("skills_dir", "")
-    return Path(override).expanduser() if override else Path(__file__).resolve().parents[2] / "employee" / "skills"
+    return Path(override).expanduser() if override else hermes_home() / "employee" / "skills"
 
 
 def profile() -> str:
