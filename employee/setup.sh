@@ -17,8 +17,8 @@
 # DEEPSEEK_API_KEY (first run only; it is stored in the profile's .env and nowhere else).
 #
 # The company profile and the files made from it (SOUL.md, employee/skills, desk/knowledge) live
-# in the profile; the dealora plugin is linked from this repo. Settings you tuned are kept: only a
-# setting that is not set yet gets its default.
+# in the profile; the dealora plugin is linked from this repo. Settings you tuned are kept: after
+# the profile's first setup, only a setting that is not set yet gets its default.
 #
 # This only configures. It does not start the gateway, and it leaves a parked profile
 # (a gateway.parked file in the profile home) parked.
@@ -53,6 +53,10 @@ say() { printf '\033[36m→\033[0m %s\n' "$*"; }
 cfg() { (cd /tmp && "$HERMES" -p "$PROFILE" config set "$1" "$2" >/dev/null); }
 # A default: written only when the profile has no value yet, so whatever was tuned stays.
 cfg_default() { (cd /tmp && "$HERMES" -p "$PROFILE" config get "$1" >/dev/null 2>&1) || cfg "$1" "$2"; }
+# A tunable setting: written on the profile's first setup, afterwards only when it has no value.
+# (A new profile already holds the runtime's own defaults, such as its default model, which
+# "only when unset" alone would keep.)
+tune() { if [ "$FIRST" = 1 ]; then cfg "$1" "$2"; else cfg_default "$1" "$2"; fi; }
 uncfg() { (cd /tmp && "$HERMES" -p "$PROFILE" config unset "$1" >/dev/null 2>&1) || true; }
 host_cfg() { (cd /tmp && "$HERMES" config set "$1" "$2" >/dev/null); }
 host_get() { (cd /tmp && "$HERMES" config get "$1" 2>/dev/null); }
@@ -76,6 +80,10 @@ find_python() {
 PY="$(find_python)" || { echo "Python 3.9 or newer is needed" >&2; exit 1; }
 onboard() { "$PY" "$REPO/employee/onboard.py" "$@"; }
 answer() { onboard get "$HOME_DIR" "$1"; }
+
+# The first setup of this profile, until it has a company profile.
+FIRST=0
+[ -f "$HOME_DIR/employee/company.json" ] || FIRST=1
 
 if [ ! -d "$HOME_DIR" ]; then
   say "creating profile $PROFILE"
@@ -104,14 +112,16 @@ cfg skills.external_dirs "[\"$HOME_DIR/employee/skills\"]"
 uncfg plugins.entries.dealora.settings.skills_dir
 
 # Model: DeepSeek, the one this release is tested with; thinking visible.
-cfg_default model.provider deepseek
-cfg_default model.default deepseek-flash
-cfg_default display.show_reasoning true
+tune model.provider deepseek
+tune model.default deepseek-flash
+# A new profile points model.base_url at another provider's endpoint; DeepSeek's own is the default.
+if [ "$FIRST" = 1 ]; then uncfg model.base_url; fi
+tune display.show_reasoning true
 
 # One lifelong main session (the Bot Chat). It stays in memory with nobody watching,
 # compacts in place at 120K tokens, and sees all of our tools without searching for them.
 cfg sessions.orphan_end_grace_s 0
-cfg_default compression.threshold_tokens 120000
+tune compression.threshold_tokens 120000
 cfg tools.tool_search.enabled off
 # What the boss types while she is busy lands after her current tool call, without stopping the turn.
 cfg display.busy_input_mode steer
@@ -119,8 +129,8 @@ cfg display.busy_input_mode steer
 # Sub-agents: at most 3 at once (the plugin refuses the 4th before Hermes would run it
 # inline), 80 steps each, ended after 15 minutes without activity.
 cfg delegation.max_concurrent_children 3
-cfg_default delegation.max_iterations 80
-cfg_default delegation.child_timeout_seconds 900
+tune delegation.max_iterations 80
+tune delegation.child_timeout_seconds 900
 # The task board and scheduled jobs are replaced by the plugin's agenda and inbox;
 # "clarify" would stop and wait for the boss, decision_ask does not.
 cfg agent.disabled_toolsets '["kanban", "cronjob", "clarify"]'
@@ -139,13 +149,13 @@ cfg curator.enabled false
 # The plugin feeds events into the main session.
 cfg plugins.entries.dealora.allow_gateway_injection true
 # Simulated market: chase an unanswered email after 3 hours instead of 3 days.
-cfg_default plugins.entries.dealora.settings.follow_up_hours 3
-cfg_default plugins.entries.dealora.settings.send_window always
-cfg_default plugins.entries.dealora.settings.idle_minutes 60      # "idle" event after an hour with nothing to do
-cfg_default plugins.entries.dealora.settings.daily_cap_cny 10     # at the cap only replies, the boss and the daily review get through
-cfg_default plugins.entries.dealora.settings.usd_cny 7.2
-cfg_default plugins.entries.dealora.settings.low_water 5          # fewer ready-to-email companies than this: go find more
-cfg_default plugins.entries.dealora.settings.max_workers 3
+tune plugins.entries.dealora.settings.follow_up_hours 3
+tune plugins.entries.dealora.settings.send_window always
+tune plugins.entries.dealora.settings.idle_minutes 60      # "idle" event after an hour with nothing to do
+tune plugins.entries.dealora.settings.daily_cap_cny 10     # at the cap only replies, the boss and the daily review get through
+tune plugins.entries.dealora.settings.usd_cny 7.2
+tune plugins.entries.dealora.settings.low_water 5          # fewer ready-to-email companies than this: go find more
+tune plugins.entries.dealora.settings.max_workers 3
 
 # Settings of the task-card architecture this replaced.
 uncfg kanban.auto_decompose
