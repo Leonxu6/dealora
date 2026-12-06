@@ -22,8 +22,8 @@ import { TopLine } from './top-line'
  * her in the middle, her work on the right. Same app as the stock shell — the
  * wiring above this component is identical — with the developer chrome
  * (sessions, terminal, files, layout, status bar) never mounted. See
- * docs/workbench-redesign-plan.md in the Dealora repository for what belongs
- * here.
+ * docs/design-notes/workbench-redesign-plan.md in the Dealora repository for
+ * what belongs here.
  */
 export function ProductShell() {
   // Stylesheet hook, mirroring `data-hud-window`: product-only rules key off it.

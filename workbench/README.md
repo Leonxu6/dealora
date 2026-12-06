@@ -15,7 +15,7 @@ this repository, we keep only what we wrote and replay it onto a pinned upstream
 | `patches/hermes-desktop.patch` | Our changes to upstream files. Almost every hunk is behind `isProductShell()`, so the same build still runs the stock developer UI (Ctrl+Alt+Shift+D). |
 | `HERMES_REF` | The upstream commit the patch applies to. |
 | `LICENSE-HERMES` | The upstream licence (MIT, © Nous Research), which covers the patched upstream code. |
-| `scripts/` | `build.sh` builds the web bundle; `sync-from-fork.sh` / `sync-to-fork.sh` move work between this folder and a full checkout. |
+| `scripts/` | `get.sh` puts the bundle in `dist/` (a release's prebuilt one, or a build); `build.sh` builds it; `sync-from-fork.sh` / `sync-to-fork.sh` move work between this folder and a full checkout. |
 
 Keeping the shell as an overlay means the upstream app can move fast underneath it: moving to a new upstream
 release is a rebase of one patch, not a merge of tens of thousands of commits.
@@ -23,11 +23,12 @@ release is a rebase of one patch, not a merge of tens of thousands of commits.
 ## Build
 
 ```bash
-workbench/scripts/build.sh          # → workbench/dist (a static bundle)
+workbench/scripts/get.sh            # → workbench/dist: the release's prebuilt bundle when this checkout is a release
+workbench/scripts/build.sh          # → workbench/dist, built from source
 ```
 
-Needs git, Node.js 26+ and pnpm 12 (the script finds or installs the exact pnpm the upstream lockfile pins).
-The installer downloads a prebuilt bundle from the GitHub release instead, so users never need to build.
+Building needs git, Node.js 26+ and pnpm 12 (the script finds or installs the exact pnpm the upstream lockfile
+pins). The installer calls `get.sh`, so people who install a release never build.
 
 ## Develop
 
