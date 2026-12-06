@@ -1,24 +1,26 @@
 #!/bin/bash
 # Run the Hermes gateway in the foreground and start it again whenever it exits.
 #
-# The gateway is not installed as a background service yet, so this is how the employee stays up
-# during a validation run: one terminal tab, this script, and the Mac kept awake for as long as
-# the script runs (caffeinate; a closed lid still sleeps). Ctrl-C stops it for good.
+# This is how the employee stays up without a background service: one terminal tab, this script,
+# and on a Mac the computer kept awake for as long as the script runs (caffeinate; a closed lid
+# still sleeps). Ctrl-C stops it for good.
 #
 #     bash employee/scripts/run_gateway.sh
 #
-# Every start and exit is written to ~/.hermes/logs/dealora-gateway-runs.log with the time, so a
-# report can show when the gateway was down.
+# Every start and exit is written to $HERMES_HOME/logs/dealora-gateway-runs.log (HERMES_HOME
+# defaults to ~/.hermes) with the time, so a report can show when the gateway was down.
 
 HERMES="${HERMES:-hermes}"
-LOG="$HOME/.hermes/logs/dealora-gateway-runs.log"
+LOG="${HERMES_HOME:-$HOME/.hermes}/logs/dealora-gateway-runs.log"
 mkdir -p "$(dirname "$LOG")"
 
 stamp() { date "+%Y-%m-%dT%H:%M:%S%z"; }
 trap 'echo "$(stamp) stopped by hand" | tee -a "$LOG"; exit 0' INT TERM
 
 cd /tmp || exit 1          # never start it inside a project folder: its tools would run there
-caffeinate -i -w $$ &      # no idle sleep while this script is alive
+if command -v caffeinate >/dev/null 2>&1; then
+    caffeinate -i -w $$ &  # macOS: no idle sleep while this script is alive
+fi
 
 while true; do
     echo "$(stamp) gateway starting" | tee -a "$LOG"
