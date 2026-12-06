@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Buyer simulator for the Dealora phase-1 loop.
+"""Buyer simulator: the market the employee sells into while real email is not wired up.
 
 The employee "sends" email by writing to the Dealora store. This process plays every
 recipient: for each company it invents a hidden persona from the employee's real
@@ -7,12 +7,18 @@ research, decides whether and when that person replies, writes the reply with a
 separate model, stores it as inbound mail, and pings Hermes's inbound webhook so the
 employee handles it right away.
 
-The employee never sees personas or decisions (tables sim_personas, sim_queue).
+The employee never sees personas or decisions (tables sim_personas, sim_queue). The buyers
+know who is writing to them from the company profile setup wrote (employee/company.json in
+the employee's Hermes profile): the seller's name, what it sells, and where its customers are.
 
 Usage:
   buyer_sim.py run                      # main loop
   buyer_sim.py reply <company> <body>   # the boss plays a buyer by hand
   buyer_sim.py status                   # what is scheduled
+
+Settings (environment): SIM_MODEL, SIM_BASE_URL (any OpenAI-compatible endpoint; DeepSeek by
+default), SIM_API_KEY (else DEEPSEEK_API_KEY, from the environment or the profile's .env),
+SIM_MIN_DELAY_MIN / SIM_MAX_DELAY_MIN, SIM_REACTIONS (JSON weights), SIM_LOG.
 """
 
 from __future__ import annotations
@@ -35,7 +41,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "plugin"))
 
 from dealora.clock import TZ  # noqa: E402
-from dealora.store import Store, default_db_path, now_iso, parse_iso  # noqa: E402
+from dealora.store import Store, default_db_path, now_iso, parse_iso, profile_home  # noqa: E402
 
 MODEL = os.environ.get("SIM_MODEL", "deepseek-flash")
 BASE_URL = os.environ.get("SIM_BASE_URL", "https://api.deepseek.com").rstrip("/")
@@ -57,34 +63,71 @@ DEFAULT_REACTIONS = {
 }
 
 STANCES = {
-    "interested": "curious and open; ask one practical question, or ask which times work for a short call",
-    "meeting_agreed": "agree to a call: accept one of the times Dora proposed, or name one specific Hong Kong time in the next five working days",
+    "interested": "curious and open; ask one practical question, or ask which times would work",
+    "meeting_agreed": "agree to the next step Dora proposed: accept one of the times she offered, or name one specific local time in the next five working days",
     "timing": "not now; you are busy with something else this quarter; maybe in a few months",
-    "price": "before agreeing to any call, ask what it costs",
-    "wrong_person": "you are not the right person; name the colleague who handles sales or business development, with a plausible name, role and email at your company's domain",
-    "has_solution": "you already have a sales team or an agency doing this; a polite no",
+    "price": "before agreeing to anything, ask what it costs",
+    "wrong_person": "you are not the right person; name the colleague who would decide on this, with a plausible name, role and email at your company's domain",
+    "has_solution": "you already have a supplier or an in-house way of doing this; a polite no",
     "not_interested": "a short, polite no",
     "unsubscribe": "mildly annoyed; ask to be removed from their list",
     "close_politely": "a short, polite note ending the conversation for now",
     "question": "ask one more concrete question about how it would work for your company",
 }
 
-LOG_PATH = Path(os.environ.get("SIM_LOG", Path.home() / ".hermes" / "dealora" / "simulator.log"))
+# The employee's Hermes profile folder and the company she sells for; configure() sets both.
+HOME: Path = profile_home()
+SELLER: dict[str, str] = {}
+LOG_PATH = Path(os.environ["SIM_LOG"]) if os.environ.get("SIM_LOG") else HOME / "plugin-data" / "dealora" / "simulator.log"
 
 
 # ---------------------------------------------------------------- config
 
+def configure(home: Path) -> None:
+    """Point the simulator at one employee: her profile folder (where the database, the company
+    profile, the webhook details and the API key are) and the company she sells for."""
+    global HOME, SELLER, LOG_PATH
+    HOME = Path(home)
+    SELLER = load_seller(HOME)
+    if not os.environ.get("SIM_LOG"):
+        LOG_PATH = HOME / "plugin-data" / "dealora" / "simulator.log"
+
+
+def load_seller(home: Path) -> dict[str, str]:
+    """Who is writing to the buyers, from the company profile; plain words when there is none."""
+    try:
+        data = json.loads((home / "employee" / "company.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        data = {}
+    company = data.get("company") or {}
+    meeting = (data.get("goal") or {}).get("meeting")
+    return {
+        "name": company.get("name") or "a company",
+        "sells": company.get("sells") or "",
+        "region": company.get("region") or "",
+        "ask": data.get("first_ask") or (f"约一次{meeting}" if meeting else "a short call"),
+    }
+
+
+def _root(home: Path) -> Path:
+    return home.parent.parent if home.parent.name == "profiles" else home
+
+
 def load_api_key() -> str:
-    key = os.environ.get("DEEPSEEK_API_KEY")
-    if key:
-        return key
-    profile = os.environ.get("HERMES_PROFILE", "dora")
-    for env_file in (Path.home() / ".hermes" / "profiles" / profile / ".env", Path.home() / ".hermes" / ".env"):
+    for name in ("SIM_API_KEY", "DEEPSEEK_API_KEY"):
+        if os.environ.get(name):
+            return os.environ[name]
+    for env_file in (HOME / ".env", _root(HOME) / ".env"):
         if env_file.exists():
             for line in env_file.read_text().splitlines():
-                if line.strip().startswith("DEEPSEEK_API_KEY="):
-                    return line.split("=", 1)[1].strip().strip('"').strip("'")
-    raise SystemExit("DEEPSEEK_API_KEY not found (env, or the Hermes profile .env)")
+                name, sep, value = line.strip().partition("=")
+                if sep and name in ("SIM_API_KEY", "DEEPSEEK_API_KEY") and value.strip():
+                    return value.strip().strip('"').strip("'")
+    raise SystemExit(f"no API key for the simulated buyers: set SIM_API_KEY or DEEPSEEK_API_KEY (or put it in {HOME / '.env'})")
+
+
+def _in_region() -> str:
+    return f" in {SELLER['region']}" if SELLER.get("region") else ""
 
 
 def log(event: str, **data: Any) -> None:
@@ -127,9 +170,11 @@ def chat(messages: list[dict[str, str]], *, max_tokens: int = 700) -> dict[str, 
 
 def make_persona(company: dict[str, Any], to_addr: str, reaction: str) -> dict[str, Any]:
     facts = {k: company.get(k) for k in ("name", "website", "industry", "location", "need", "evidence")}
+    sells = f", which sells: {SELLER['sells']}" if SELLER.get("sells") else ""
     prompt = (
-        "You simulate the person who receives a cold email at a Hong Kong company, to test an AI "
-        "sales employee. Invent a realistic, specific persona for whoever reads " + to_addr + ".\n"
+        f"You simulate the person who receives a cold email at a company{_in_region()}, to test an AI "
+        f"sales employee. The email comes from Dora, an AI sales employee at {SELLER.get('name', 'a company')}{sells}.\n"
+        "Invent a realistic, specific persona for whoever reads " + to_addr + ".\n"
         "What the sales employee found about the company (may be incomplete or wrong):\n"
         + json.dumps(facts, ensure_ascii=False, indent=1) + "\n"
         f"This person's overall reaction to the outreach is fixed: {reaction}.\n"
@@ -145,17 +190,18 @@ def make_persona(company: dict[str, Any], to_addr: str, reaction: str) -> dict[s
 def write_reply(company: dict[str, Any], persona: dict[str, Any], thread: list[dict[str, Any]], stance: str) -> dict[str, str]:
     lines = []
     for mail in thread[-6:]:
-        who = "Dora (Dealora)" if mail["direction"] == "out" else persona.get("name", "you")
+        who = f"Dora ({SELLER.get('name', 'the seller')})" if mail["direction"] == "out" else persona.get("name", "you")
         lines.append(f"--- {who} | {mail['created_at']}\nSubject: {mail['subject']}\n{mail['body']}")
     prompt = (
-        f"You are {persona.get('name')}, {persona.get('role')} at {company['name']} in Hong Kong.\n"
+        f"You are {persona.get('name')}, {persona.get('role')} at {company['name']}{_in_region()}.\n"
         f"Persona: {json.dumps(persona, ensure_ascii=False)}\n\n"
-        "Email thread with Dora, an AI sales employee at Dealora (oldest first):\n"
+        f"Email thread with Dora, an AI sales employee at {SELLER.get('name', 'a company')}, who hopes you will "
+        f"agree to: {SELLER.get('ask', 'a short call')} (oldest first):\n"
         + "\n\n".join(lines) + "\n\n"
         f"Write your reply email. Your stance this time: {STANCES[stance]}.\n"
-        "Rules: sound like a real, busy Hong Kong business person; 20-90 words; no hint that this is a "
-        "simulation; reply in the language of Dora's last email (English, or Traditional Chinese if she "
-        "wrote in Chinese); never include a meeting link.\n"
+        f"Rules: sound like a real, busy business person{_in_region()}; 20-90 words; no hint that this is a "
+        "simulation; reply in the language of Dora's last email (if she wrote in Chinese, in the script "
+        f"people{_in_region()} write); never include a meeting link.\n"
         'Return JSON: {"subject": "...", "body": "..."}'
     )
     reply = chat([{"role": "user", "content": prompt}], max_tokens=1500)
@@ -209,12 +255,19 @@ def decide(store: Store, email: dict[str, Any]) -> tuple[str, str | None]:
 # ---------------------------------------------------------------- delivery
 
 def _webhook_target() -> tuple[str, str | None]:
-    """The employee's reply route on the host gateway (multiplexed: /p/<profile>/webhooks/<route>)."""
-    profile = os.environ.get("HERMES_PROFILE", "dora")
-    url = os.environ.get("HERMES_WEBHOOK_URL") or f"http://127.0.0.1:8644/p/{profile}/webhooks/{profile}-email-reply"
+    """The employee's reply route on the host gateway (multiplexed: /p/<profile>/webhooks/<route>),
+    as setup recorded it in plugin-data/dealora/webhook.json; the environment can override it."""
+    data_dir = HOME / "plugin-data" / "dealora"
+    try:
+        recorded = json.loads((data_dir / "webhook.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        recorded = {}
+    profile = HOME.name
+    url = (os.environ.get("HERMES_WEBHOOK_URL") or recorded.get("url")
+           or f"http://127.0.0.1:8644/p/{profile}/webhooks/{profile}-email-reply")
     secret = os.environ.get("HERMES_WEBHOOK_SECRET")
     if not secret:
-        secret_file = Path.home() / ".hermes" / "profiles" / profile / "plugin-data" / "dealora" / "webhook-secret"
+        secret_file = data_dir / "webhook-secret"
         secret = secret_file.read_text().strip() if secret_file.exists() else None
     return url, secret
 
@@ -368,6 +421,7 @@ def main() -> None:
     sub.add_parser("status")
     args = parser.parse_args()
     store = Store(args.db or default_db_path(os.environ.get("HERMES_PROFILE", "dora")))
+    configure(Path(store.path).parents[2])     # <profile>/plugin-data/dealora/dealora.db
     store.use_recorded_zone()
     if args.cmd == "run":
         cmd_run(store)
