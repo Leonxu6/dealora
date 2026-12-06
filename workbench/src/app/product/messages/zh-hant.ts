@@ -134,6 +134,8 @@ export const zhHant = {
   languageName: { 'zh-hant': '繁體中文', zh: '简体中文', en: 'English' },
   // Between a label and what it labels: 「下一步：…」, "Next step: …"
   colon: '：',
+  // Between the items of a list written out in a sentence: 「名稱、網站」, "name, website"
+  listSeparator: '、',
   tasks: {
     running: '進行中',
     upcoming: '接下來',

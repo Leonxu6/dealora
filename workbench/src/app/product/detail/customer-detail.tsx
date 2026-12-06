@@ -59,7 +59,7 @@ function historyLine(text: ProductText, event: CompanyHistoryEvent): null | stri
         .filter(field => field !== 'stage' && field in text.field)
         .map(field => text.field[field as keyof ProductText['field']])
 
-      return fields.length > 0 ? fill(text.history.updated, { fields: fields.join('、') }) : null
+      return fields.length > 0 ? fill(text.history.updated, { fields: fields.join(text.listSeparator) }) : null
     }
 
     default:

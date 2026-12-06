@@ -33,7 +33,7 @@ export function jobTitle(text: ProductText, job: JobSummary): string {
   const skill = job.skill ? label(text.skill, job.skill) : ''
 
   if (skill && job.company?.name) {
-    return `${skill}：${job.company.name}`
+    return `${skill}${text.colon}${job.company.name}`
   }
 
   return job.title || skill

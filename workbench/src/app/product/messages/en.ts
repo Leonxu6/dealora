@@ -133,6 +133,7 @@ export const en: ProductText = {
   },
   languageName: { 'zh-hant': '繁體中文', zh: '简体中文', en: 'English' },
   colon: ': ',
+  listSeparator: ', ',
   tasks: {
     running: 'In progress',
     upcoming: 'Coming up',

@@ -68,7 +68,7 @@ function DecisionItem({ decision, now }: { decision: Decision; now: Date }) {
           {decision.detail ? <div>{decision.detail}</div> : null}
           {decision.default_action ? (
             <div>
-              <span className="text-(--ui-text-tertiary)">{text.decisions.defaultAction}：</span>
+              <span className="text-(--ui-text-tertiary)">{text.decisions.defaultAction}{text.colon}</span>
               {decision.default_action}
             </div>
           ) : null}
@@ -76,7 +76,7 @@ function DecisionItem({ decision, now }: { decision: Decision; now: Date }) {
       ) : null}
       {decision.recommendation ? (
         <div className="mt-2 break-words text-xs leading-relaxed text-(--ui-text-secondary)">
-          <span className="text-(--ui-text-tertiary)">{text.decisions.recommendation}：</span>
+          <span className="text-(--ui-text-tertiary)">{text.decisions.recommendation}{text.colon}</span>
           {decision.recommendation}
         </div>
       ) : null}

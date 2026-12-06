@@ -37,9 +37,11 @@ function Gone() {
 }
 
 function Line({ children, title }: { children: ReactNode; title: string }) {
+  const text = useProductText()
+
   return (
     <div className="mt-2 text-[0.8125rem] leading-relaxed">
-      <span className="text-(--ui-text-tertiary)">{title}：</span>
+      <span className="text-(--ui-text-tertiary)">{title}{text.colon}</span>
       <span className="text-(--ui-text-primary)">{children}</span>
     </div>
   )
