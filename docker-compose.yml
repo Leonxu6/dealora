@@ -5,7 +5,8 @@
 #   docker compose up -d dealora    # she works around the clock
 #
 # The workbench is on http://localhost:9120 (user "boss", password DEALORA_PASSWORD).
-# A one-use sign-in link: docker compose exec dealora /opt/dealora/bin/dealora open --print
+# The dealora command in the container (as the image's user, so her files stay hers):
+#   docker compose exec -u hermes dealora /opt/dealora/bin/dealora status
 
 x-dealora: &dealora
   build:
@@ -29,9 +30,13 @@ services:
     ports:
       - "127.0.0.1:9120:9120"
 
+  # Runs as the image's user, outside the image's process supervisor, so it never starts a
+  # second gateway. Extra arguments go to `dealora setup`, e.g.
+  #   docker compose run --rm setup --again
   setup:
     <<: *dealora
     profiles: [setup]
+    user: hermes
     entrypoint: ["/opt/dealora/bin/dealora", "setup"]
     command: []
     stdin_open: true

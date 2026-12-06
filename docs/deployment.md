@@ -63,8 +63,11 @@ docker compose up -d dealora
 
 The image is the official `nousresearch/hermes-agent` image of the pinned version with this repository
 in `/opt/dealora`. Her data lives in the `dealora-data` volume. The workbench is on
-`http://localhost:9120`, behind the password in `.env` (user `boss`); for a one-use sign-in link:
-`docker compose exec dealora /opt/dealora/bin/dealora open --print`.
+`http://localhost:9120`, behind the password in `.env` (user `boss`).
+
+The `dealora` command works in the container too; run it as the image's user so her files stay hers:
+`docker compose exec -u hermes dealora /opt/dealora/bin/dealora status`. After changing her company
+profile (`docker compose run --rm setup --again`), restart her: `docker compose restart dealora`.
 
 To serve it on a domain, put it behind a reverse proxy with HTTPS and set `DEALORA_PUBLIC_URL` to the
 address the browser opens. Docker support is new in this release and tested by CI only on Linux.

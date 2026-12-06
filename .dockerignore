@@ -1,0 +1,17 @@
+# Only what the image needs. Never secrets: .env is read by docker compose, not baked in.
+.git
+.github
+.claude
+.env
+.env.*
+!.env.example
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/node_modules
+.venv
+# a local checkout of the desktop app, and the workbench's build folders
+hermes/
+workbench/.build/
+workbench/.dist-new/
+docs/images/

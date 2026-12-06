@@ -1,16 +1,20 @@
 # Dealora on the official Hermes Agent image, the version this release is tested with.
 # Build and run it with docker compose from the repository root (see docs/deployment.md):
 #
-#   cp .env.example .env            # then fill in DEEPSEEK_API_KEY and DEALORA_PASSWORD
-#   docker compose run --rm setup   # tell her about your company (once)
-#   docker compose up -d            # she works; the workbench is on http://localhost:9120
+#   cp .env.example .env              # then fill in DEEPSEEK_API_KEY and DEALORA_PASSWORD
+#   docker compose run --rm setup     # tell her about your company (once)
+#   docker compose up -d dealora      # she works; the workbench is on http://localhost:9120
 ARG HERMES_IMAGE=nousresearch/hermes-agent:0.23.5
 
-# The workbench bundle of the release, when there is one for this version (the gateway serves it).
+# The workbench: the bundle in workbench/dist when this checkout has one (CI puts the one it built
+# there), else the release's prebuilt bundle.
 FROM alpine:3.20 AS workbench
 ARG DEALORA_VERSION=v0.1.0
-RUN mkdir -p /dist && (wget -qO- "https://github.com/Leonxu6/dealora/releases/download/${DEALORA_VERSION}/dealora-workbench-${DEALORA_VERSION}.tar.gz" \
-      | tar -xz -C /dist || echo "no workbench bundle for ${DEALORA_VERSION}; build it with workbench/scripts/build.sh")
+COPY workbench/ /src/
+RUN if [ -f /src/dist/index.html ]; then cp -R /src/dist /dist; else \
+      mkdir -p /dist && (wget -qO- "https://github.com/Leonxu6/dealora/releases/download/${DEALORA_VERSION}/dealora-workbench-${DEALORA_VERSION}.tar.gz" \
+        | tar -xz -C /dist || echo "no workbench bundle for ${DEALORA_VERSION}: run workbench/scripts/get.sh before building"); \
+    fi
 
 FROM ${HERMES_IMAGE}
 COPY --chown=10000:10000 . /opt/dealora
