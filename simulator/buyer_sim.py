@@ -16,9 +16,9 @@ Usage:
   buyer_sim.py reply <company> <body>   # the boss plays a buyer by hand
   buyer_sim.py status                   # what is scheduled
 
-Settings (environment): SIM_MODEL, SIM_BASE_URL (any OpenAI-compatible endpoint; DeepSeek by
-default), SIM_API_KEY (else DEEPSEEK_API_KEY, from the environment or the profile's .env),
-SIM_MIN_DELAY_MIN / SIM_MAX_DELAY_MIN, SIM_REACTIONS (JSON weights), SIM_LOG.
+Settings, from the environment or the profile's .env (see env()): SIM_MODEL, SIM_BASE_URL (any
+OpenAI-compatible endpoint; DeepSeek by default), SIM_API_KEY (else DEEPSEEK_API_KEY),
+SIM_MIN_DELAY_MIN / SIM_MAX_DELAY_MIN, SIM_REACTIONS (JSON weights), SIM_POLL_SECONDS, SIM_LOG.
 """
 
 from __future__ import annotations
@@ -43,11 +43,6 @@ sys.path.insert(0, str(REPO / "plugin"))
 from dealora.clock import TZ  # noqa: E402
 from dealora.store import Store, default_db_path, now_iso, parse_iso, profile_home  # noqa: E402
 
-MODEL = os.environ.get("SIM_MODEL", "deepseek-flash")
-BASE_URL = os.environ.get("SIM_BASE_URL", "https://api.deepseek.com").rstrip("/")
-POLL_SECONDS = float(os.environ.get("SIM_POLL_SECONDS", "20"))
-MIN_DELAY_MIN = float(os.environ.get("SIM_MIN_DELAY_MIN", "10"))
-MAX_DELAY_MIN = float(os.environ.get("SIM_MAX_DELAY_MIN", "120"))
 MAX_INBOUND_PER_COMPANY = 4
 
 # Real cold-email reply rates are in single digits; these are high on purpose so every
@@ -78,7 +73,7 @@ STANCES = {
 # The employee's Hermes profile folder and the company she sells for; configure() sets both.
 HOME: Path = profile_home()
 SELLER: dict[str, str] = {}
-LOG_PATH = Path(os.environ["SIM_LOG"]) if os.environ.get("SIM_LOG") else HOME / "plugin-data" / "dealora" / "simulator.log"
+LOG_PATH = HOME / "plugin-data" / "dealora" / "simulator.log"
 
 
 # ---------------------------------------------------------------- config
@@ -89,8 +84,7 @@ def configure(home: Path) -> None:
     global HOME, SELLER, LOG_PATH
     HOME = Path(home)
     SELLER = load_seller(HOME)
-    if not os.environ.get("SIM_LOG"):
-        LOG_PATH = HOME / "plugin-data" / "dealora" / "simulator.log"
+    LOG_PATH = Path(env("SIM_LOG") or HOME / "plugin-data" / "dealora" / "simulator.log")
 
 
 def load_seller(home: Path) -> dict[str, str]:
@@ -113,17 +107,43 @@ def _root(home: Path) -> Path:
     return home.parent.parent if home.parent.name == "profiles" else home
 
 
-def load_api_key() -> str:
-    for name in ("SIM_API_KEY", "DEEPSEEK_API_KEY"):
-        if os.environ.get(name):
-            return os.environ[name]
+def env(name: str, default: str = "") -> str:
+    """A simulator setting: the process environment, else the profile's .env, else the .env of the
+    Hermes installation the profile is in. The simulator runs as a script job inside the gateway,
+    whose scripts get a cleaned-up environment, so a setting written next to the API key in the
+    profile's .env reaches it there too."""
+    if os.environ.get(name):
+        return os.environ[name]
     for env_file in (HOME / ".env", _root(HOME) / ".env"):
-        if env_file.exists():
-            for line in env_file.read_text().splitlines():
-                name, sep, value = line.strip().partition("=")
-                if sep and name in ("SIM_API_KEY", "DEEPSEEK_API_KEY") and value.strip():
-                    return value.strip().strip('"').strip("'")
-    raise SystemExit(f"no API key for the simulated buyers: set SIM_API_KEY or DEEPSEEK_API_KEY (or put it in {HOME / '.env'})")
+        try:
+            lines = env_file.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeDecodeError):
+            continue
+        for line in lines:
+            key, sep, value = line.strip().partition("=")
+            key = key.strip()
+            if key.startswith("export "):
+                key = key[len("export "):].strip()
+            value = value.strip().strip('"').strip("'")
+            if sep and key == name and value:
+                return value
+    return default
+
+
+def model() -> str:
+    return env("SIM_MODEL", "deepseek-flash")
+
+
+def delay_minutes() -> tuple[float, float]:
+    """How long a buyer takes to answer, at least and at most."""
+    return float(env("SIM_MIN_DELAY_MIN", "10")), float(env("SIM_MAX_DELAY_MIN", "120"))
+
+
+def load_api_key() -> str:
+    key = env("SIM_API_KEY") or env("DEEPSEEK_API_KEY")
+    if not key:
+        raise SystemExit(f"no API key for the simulated buyers: set SIM_API_KEY or DEEPSEEK_API_KEY (or put it in {HOME / '.env'})")
+    return key
 
 
 def _in_region() -> str:
@@ -142,7 +162,7 @@ def log(event: str, **data: Any) -> None:
 
 def chat(messages: list[dict[str, str]], *, max_tokens: int = 700) -> dict[str, Any]:
     body = {
-        "model": MODEL,
+        "model": model(),
         "messages": messages,
         "max_tokens": max_tokens,
         "thinking": {"type": "disabled"},
@@ -150,7 +170,7 @@ def chat(messages: list[dict[str, str]], *, max_tokens: int = 700) -> dict[str, 
         "response_format": {"type": "json_object"},
     }
     req = urllib.request.Request(
-        f"{BASE_URL}/chat/completions",
+        f"{env('SIM_BASE_URL', 'https://api.deepseek.com').rstrip('/')}/chat/completions",
         data=json.dumps(body).encode(),
         headers={"Authorization": f"Bearer {load_api_key()}", "Content-Type": "application/json"},
     )
@@ -212,7 +232,7 @@ def write_reply(company: dict[str, Any], persona: dict[str, Any], thread: list[d
 
 def draw_reaction() -> str:
     weights = DEFAULT_REACTIONS
-    override = os.environ.get("SIM_REACTIONS")
+    override = env("SIM_REACTIONS")
     if override:
         weights = json.loads(override)
     return random.choices(list(weights), weights=list(weights.values()))[0]
@@ -333,7 +353,7 @@ def schedule_new(store: Store) -> None:
         decision, stance = decide(store, email)
         due = None
         if decision == "reply":
-            delay = random.uniform(MIN_DELAY_MIN, MAX_DELAY_MIN)
+            delay = random.uniform(*delay_minutes())
             due = (datetime.now(timezone.utc) + timedelta(minutes=delay)).astimezone(TZ).isoformat(timespec="seconds")
         with store.connect() as db:
             db.execute(
@@ -375,14 +395,14 @@ def deliver_due(store: Store) -> None:
 # ---------------------------------------------------------------- commands
 
 def cmd_run(store: Store) -> None:
-    log("start", db=str(store.path), model=MODEL, delay_min=[MIN_DELAY_MIN, MAX_DELAY_MIN])
+    log("start", db=str(store.path), model=model(), delay_min=list(delay_minutes()))
     while True:
         try:
             schedule_new(store)
             deliver_due(store)
         except Exception as exc:
             log("loop_error", error=repr(exc))
-        time.sleep(POLL_SECONDS)
+        time.sleep(float(env("SIM_POLL_SECONDS", "20")))
 
 
 def cmd_reply(store: Store, company_ref: str, body: str, subject: str | None) -> None:

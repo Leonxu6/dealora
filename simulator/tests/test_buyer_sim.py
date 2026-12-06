@@ -28,7 +28,7 @@ clock.use("Asia/Singapore")
 def home(tmp_path, monkeypatch):
     """An employee's profile folder selling coffee in Singapore."""
     for name in ("SIM_LOG", "SIM_API_KEY", "DEEPSEEK_API_KEY", "HERMES_WEBHOOK_URL", "HERMES_WEBHOOK_SECRET",
-                 "SIM_REACTIONS"):
+                 "SIM_REACTIONS", "SIM_MODEL", "SIM_MIN_DELAY_MIN", "SIM_MAX_DELAY_MIN"):
         monkeypatch.delenv(name, raising=False)
     profile = tmp_path / "profiles" / "kopi"
     (profile / "employee").mkdir(parents=True)
@@ -157,6 +157,20 @@ def test_the_api_key_comes_from_the_environment_or_the_profile(home, monkeypatch
     assert buyer_sim.load_api_key() == "profile-key"
     monkeypatch.setenv("SIM_API_KEY", "sim-key")
     assert buyer_sim.load_api_key() == "sim-key"
+
+
+def test_settings_in_the_profiles_env_reach_the_simulator(home, monkeypatch):
+    """Inside the gateway the simulator's script gets a cleaned-up environment: what the boss wrote
+    in the profile's .env still counts, and the process environment wins over it."""
+    assert buyer_sim.model() == "deepseek-flash"
+    assert buyer_sim.delay_minutes() == (10.0, 120.0)
+    (home / ".env").write_text('DEEPSEEK_API_KEY=k\nexport SIM_MODEL="other-model"\nSIM_MIN_DELAY_MIN=1\n'
+                               "SIM_MAX_DELAY_MIN=2\nSIM_REACTIONS='{\"price\": 1}'\n")
+    assert buyer_sim.model() == "other-model"
+    assert buyer_sim.delay_minutes() == (1.0, 2.0)
+    assert buyer_sim.draw_reaction() == "price"
+    monkeypatch.setenv("SIM_MODEL", "from-the-environment")
+    assert buyer_sim.model() == "from-the-environment"
 
 
 # ------------------------------------------------------------------------------- delivery
