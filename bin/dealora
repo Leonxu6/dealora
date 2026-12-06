@@ -234,7 +234,7 @@ cmd_doctor() {
   fi
 
   dist="$(webapp_dist || true)"
-  if [ -n "$dist" ]; then ok "workbench bundle"; else bad "no workbench bundle: download it from the release, or run workbench/scripts/build.sh"; fi
+  if [ -n "$dist" ]; then ok "workbench bundle"; else bad "no workbench bundle: run $REPO/workbench/scripts/get.sh"; fi
   if answering; then ok "gateway running, workbench on port $(webapp_port)"
   elif running; then warn "gateway starting (or stuck): dealora logs"
   else warn "gateway not running: dealora start"; fi

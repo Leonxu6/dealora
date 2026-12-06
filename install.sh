@@ -8,6 +8,9 @@
 # existing Hermes installation and its `hermes` command are left alone. Then it asks about your
 # company, starts the employee and opens her workbench.
 #
+# Run it again to update: it moves to the latest release, keeps her company profile, her settings
+# and every file you edited, and restarts her.
+#
 # Options:
 #   --version TAG        the Dealora release to install (default: the latest release)
 #   --build-workbench    build the workbench from source instead of downloading it
@@ -35,7 +38,7 @@ while [ $# -gt 0 ]; do
     --no-start) START=0 ;;
     --set|--answers|--preset) SETUP_ARGS+=("$1" "$2"); shift ;;
     --set=*|--answers=*|--preset=*|--yes|--no-key) SETUP_ARGS+=("$1") ;;
-    -h|--help) sed -n '2,22p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,25p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -54,8 +57,9 @@ mkdir -p "$DEALORA_HOME"
 
 # ------------------------------------------------------------------------- Dealora itself
 here="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
+RELEASE=""                                        # the release being installed, when it is one
 if [ -n "$here" ] && [ -f "$here/plugin/dealora/__init__.py" ] && [ -f "$here/bin/dealora" ]; then
-  REPO="$here"                                    # run from a checkout: use it
+  REPO="$here"                                    # run from a checkout: use it as it is
   say "using this checkout: $REPO"
 else
   REPO="$DEALORA_HOME/dealora"
@@ -71,6 +75,7 @@ else
     say "downloading Dealora $VERSION"
     git clone -q --depth 1 --branch "$VERSION" "$DEALORA_REPO_URL" "$REPO"
   fi
+  RELEASE="$VERSION"
 fi
 
 # ------------------------------------------------------------------------- the agent runtime
@@ -96,28 +101,11 @@ else
 fi
 
 # ------------------------------------------------------------------------- the workbench
-if [ ! -f "$REPO/workbench/dist/index.html" ]; then
-  tarball="${DEALORA_WORKBENCH_TARBALL:-}"
-  if [ -z "$tarball" ] && [ "$BUILD_WORKBENCH" = 0 ] && [ -n "$VERSION" ] && [ "$VERSION" != main ]; then
-    tarball="https://github.com/$GITHUB_REPO/releases/download/$VERSION/dealora-workbench-$VERSION.tar.gz"
-  fi
-  got=0
-  if [ -n "$tarball" ]; then
-    say "downloading the workbench"
-    mkdir -p "$REPO/workbench/dist"
-    if [ -f "$tarball" ]; then
-      tar -xzf "$tarball" -C "$REPO/workbench/dist" && got=1
-    elif curl -fsSL "$tarball" | tar -xz -C "$REPO/workbench/dist"; then
-      got=1
-    fi
-    [ -f "$REPO/workbench/dist/index.html" ] || got=0
-  fi
-  if [ "$got" = 0 ]; then
-    say "building the workbench from source (needs Node.js 26 and pnpm; a few minutes)"
-    HERMES_HOME="$ROOT" bash "$REPO/workbench/scripts/build.sh" \
-      || echo "  the workbench did not build: she still works; build it later with workbench/scripts/build.sh" >&2
-  fi
-fi
+# The release's prebuilt bundle, or a build from source (see workbench/scripts/get.sh).
+GET_ARGS=()
+if [ "$BUILD_WORKBENCH" = 1 ]; then GET_ARGS+=(--build); fi
+DEALORA_VERSION="$RELEASE" HERMES_HOME="$ROOT" bash "$REPO/workbench/scripts/get.sh" ${GET_ARGS[@]+"${GET_ARGS[@]}"} \
+  || echo "  no workbench yet: she still works; get it later with $REPO/workbench/scripts/get.sh" >&2
 
 # ------------------------------------------------------------------------- the dealora command
 mkdir -p "$HOME/.local/bin"
@@ -153,7 +141,12 @@ else
 fi
 
 if [ "$START" = 1 ] && grep -q '^DEEPSEEK_API_KEY=.\+' "$ROOT/profiles/dora/.env" 2>/dev/null; then
-  "$DEALORA" start
+  pid="$(cat "$ROOT/dealora-gateway.pid" 2>/dev/null || true)"
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    "$DEALORA" restart                            # an update: the new version takes over
+  else
+    "$DEALORA" start
+  fi
 else
   say "ready: add the DeepSeek key if you skipped it, then: dealora start"
 fi
