@@ -101,6 +101,7 @@ cmd_setup() {
   if [ -z "$(conf_get HERMES_HOME)" ] && [ "$ROOT" = "$DEALORA_HOME/hermes" ]; then
     mkdir -p "$DEALORA_HOME" && printf 'HERMES_HOME=%s\nPROFILE=%s\n' "$ROOT" "$PROFILE" > "$CONF"
   fi
+  [ -n "${DEALORA_FROM_INSTALL:-}" ] && return 0      # the installer says what comes next
   if running; then
     say "she is running: dealora restart, for the new settings to take effect"
   else

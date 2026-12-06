@@ -132,6 +132,7 @@ fi
 
 # ------------------------------------------------------------------------- her company
 say "setting her up"
+export DEALORA_FROM_INSTALL=1
 if [ -t 0 ]; then
   "$DEALORA" setup ${SETUP_ARGS[@]+"${SETUP_ARGS[@]}"}
 elif [ -r /dev/tty ] && { : < /dev/tty; } 2>/dev/null; then
@@ -140,15 +141,20 @@ else
   "$DEALORA" setup --yes ${SETUP_ARGS[@]+"${SETUP_ARGS[@]}"}
 fi
 
-if [ "$START" = 1 ] && grep -q '^DEEPSEEK_API_KEY=.\+' "$ROOT/profiles/dora/.env" 2>/dev/null; then
-  pid="$(cat "$ROOT/dealora-gateway.pid" 2>/dev/null || true)"
-  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+pid="$(cat "$ROOT/dealora-gateway.pid" 2>/dev/null || true)"
+if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then RUNNING=1; else RUNNING=0; fi
+if ! grep -q '^DEEPSEEK_API_KEY=.\+' "$ROOT/profiles/dora/.env" 2>/dev/null; then
+  say "no DeepSeek API key yet: dealora setup asks for it, then: dealora start"
+elif [ "$START" = 1 ]; then
+  if [ "$RUNNING" = 1 ]; then
     "$DEALORA" restart                            # an update: the new version takes over
   else
     "$DEALORA" start
   fi
+elif [ "$RUNNING" = 1 ]; then
+  say "she is running the old version: dealora restart, for the new one to take over"
 else
-  say "ready: add the DeepSeek key if you skipped it, then: dealora start"
+  say "next: dealora start"
 fi
 
 cat <<EOF

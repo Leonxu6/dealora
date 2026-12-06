@@ -246,7 +246,7 @@ if [ -n "${WEBAPP_PUBLIC_URL:-}" ]; then host_cfg webapp.public_url "$WEBAPP_PUB
 # (the main session above all) to rebuild them from the current SOUL.md and skills on its next turn.
 (cd /tmp && "$HERMES" -p "$PROFILE" sessions refresh-prompts >/dev/null 2>&1) || true
 
-say "done: $(answer company.name)'s employee is profile $PROFILE at $HOME_DIR"
+say "done: she works for $(answer company.name); her profile is $PROFILE, at $HOME_DIR"
 if [ -e "$HOME_DIR/gateway.parked" ]; then
   say "the profile is parked: remove $HOME_DIR/gateway.parked before the gateway should serve it"
 fi

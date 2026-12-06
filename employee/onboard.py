@@ -671,7 +671,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"employee files: {changed} updated, {len(report['unchanged'])} unchanged"
                   + (f", {yours} changed by you and kept" if yours else ""))
             for path in report["backed_up"]:
-                print(f"  backed up {path} to {employee_dir(home) / 'backup'}")
+                print(f"  the {path} that was there before is saved in {employee_dir(home) / 'backup'}")
             for path in report["kept"]:
                 print(f"  kept {path}: the new version is in {employee_dir(home) / 'pending'} (--force to replace)")
         elif args.command == "show":
