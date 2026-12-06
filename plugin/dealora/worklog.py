@@ -115,8 +115,8 @@ def state_summary(store: Store, now: datetime, spend: dict[str, Any], *, max_wor
         lines.append(f"工作目录：{desk}（文件都写在这里面，用完整路径）")
     if language:
         from .messages import BOSS_LANGUAGE, language as known
-        lines.append(f"对老板用语：{BOSS_LANGUAGE[known(language)]}（对老板说的话、每一步的目的、工作标题、汇报和请示都用它；"
-                     "给客户的邮件跟对方的语言走）")
+        lines.append(f"对老板用语：{BOSS_LANGUAGE[known(language)]}（对老板说的话、每一步的目的、工作标题、汇报、请示和"
+                     "公司笔记都用它；给客户的邮件跟对方的语言走）")
 
     cutoff = (now - timedelta(hours=24)).isoformat(timespec="seconds")
     failed = [e for e in store.inbox_list(status="failed", limit=5) if (e.get("finished_at") or "") >= cutoff]

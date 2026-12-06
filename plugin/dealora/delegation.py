@@ -321,8 +321,9 @@ def child_context(store: Store, session_id: str, user_message: str, skills_dir: 
                      "技能里写的 desk/… 或相对路径，都指这个目录；读写文件时用绝对路径。")
     if language:
         from .messages import BOSS_LANGUAGE, language as known
-        parts.append(f"老板会在工作台上看到你每一步的目的（purpose）和交回的结果：这些都用{BOSS_LANGUAGE[known(language)]}，"
-                     "公司写名字，不写工具名、命令、文件路径和内部编号。给客户的邮件跟对方的语言走。")
+        parts.append(f"老板会在工作台上看到你每一步的目的（purpose）、交回的结果和你写的公司笔记：这些都用"
+                     f"{BOSS_LANGUAGE[known(language)]}，公司写名字，不写工具名、命令、文件路径和内部编号。"
+                     "给客户的邮件跟对方的语言走。")
     if order:
         parts.append(f"你的派工单编号：{order['id']}")
         if order.get("skill"):
