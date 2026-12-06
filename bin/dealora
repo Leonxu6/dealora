@@ -1,0 +1,285 @@
+#!/usr/bin/env bash
+# dealora: set up, run and look after an AI sales employee.
+#
+#   dealora setup [--preset NAME] [--again] [...]   tell her about your company and make her
+#   dealora start                                    start her (in the background) and open the workbench
+#   dealora open [--print]                           open the workbench (a one-use sign-in link)
+#   dealora status                                   what she did today, what she spent, what waits for you
+#   dealora logs [-f]                                the gateway's and the simulated buyers' logs
+#   dealora stop                                     stop her
+#   dealora doctor                                   check the installation, step by step
+#   dealora uninstall                                remove what install.sh put in ~/.dealora
+#
+# Options before the command:
+#   --hermes-home PATH   the Hermes installation she lives in (default: the one install.sh set up,
+#                        ~/.dealora/hermes). `dealora --hermes-home ~/.hermes status` looks after an
+#                        employee in an existing Hermes installation.
+#   --profile NAME       her Hermes profile (default: dora)
+#
+# `dealora setup --help` lists the setup options.
+set -euo pipefail
+
+self="$0"
+while [ -L "$self" ]; do
+  link="$(readlink "$self")"
+  case "$link" in /*) self="$link" ;; *) self="$(dirname "$self")/$link" ;; esac
+done
+REPO="$(cd "$(dirname "$self")/.." && pwd)"
+DEALORA_HOME="${DEALORA_HOME:-$HOME/.dealora}"
+CONF="$DEALORA_HOME/dealora.env"
+
+say() { printf '\033[36m→\033[0m %s\n' "$*"; }
+ok() { printf '  \033[32m✓\033[0m %s\n' "$*"; }
+bad() { printf '  \033[31m✗\033[0m %s\n' "$*"; PROBLEMS=$((PROBLEMS + 1)); }
+warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
+die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
+usage() { sed -n '2,20p' "$self" | sed 's/^# \{0,1\}//'; }
+
+# Settings install.sh recorded: KEY=VALUE lines, read as text (never run).
+conf_get() { [ -f "$CONF" ] && sed -n "s/^$1=//p" "$CONF" | tail -n 1 || true; }
+
+ROOT="$(conf_get HERMES_HOME)"
+PROFILE="$(conf_get PROFILE)"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --hermes-home) [ $# -ge 2 ] || die "--hermes-home needs a path"; ROOT="$2"; shift 2 ;;
+    --hermes-home=*) ROOT="${1#*=}"; shift ;;
+    --profile) [ $# -ge 2 ] || die "--profile needs a name"; PROFILE="$2"; shift 2 ;;
+    --profile=*) PROFILE="${1#*=}"; shift ;;
+    -h|--help|help) usage; exit 0 ;;
+    *) break ;;
+  esac
+done
+[ $# -gt 0 ] || { usage; exit 0; }
+COMMAND="$1"; shift
+
+ROOT="${ROOT:-$DEALORA_HOME/hermes}"
+case "$ROOT" in "~"*) ROOT="$HOME${ROOT#\~}" ;; esac
+PROFILE="${PROFILE:-dora}"
+export HERMES_HOME="$ROOT"
+PROFILE_HOME="$ROOT/profiles/$PROFILE"
+PIDFILE="$ROOT/dealora-gateway.pid"
+GATEWAY_OUT="$ROOT/logs/dealora-gateway.out"
+PROBLEMS=0
+
+# The Hermes command for this installation: its own launcher, else `hermes` on PATH.
+if [ -x "$ROOT/hermes-agent/.hermes/bin/hermes" ]; then
+  HERMES="$ROOT/hermes-agent/.hermes/bin/hermes"
+else
+  HERMES="$(command -v hermes || true)"
+fi
+export HERMES
+need_hermes() { [ -n "$HERMES" ] || die "Hermes is not installed in $ROOT (run install.sh, or pass --hermes-home)"; }
+h() { (cd /tmp && "$HERMES" "$@"); }
+
+find_python() {
+  local py
+  for py in ${DEALORA_PYTHON:-} "$ROOT"/tools/python-*/bin/python3 python3; do
+    if command -v "$py" >/dev/null 2>&1 && "$py" -c 'import sys, zoneinfo; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
+      command -v "$py"; return
+    fi
+  done
+  return 1
+}
+
+webapp_port() { h config get webapp.port 2>/dev/null || echo 9120; }
+webapp_dist() { [ -f "$REPO/workbench/dist/index.html" ] && echo "$REPO/workbench/dist"; }
+
+running() { [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; }
+answering() {  # the workbench port answers (any HTTP status)
+  local code
+  code="$(curl -s --noproxy '*' -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:$(webapp_port)/" 2>/dev/null || true)"
+  [ -n "$code" ] && [ "$code" != 000 ]
+}
+
+cmd_setup() {
+  need_hermes
+  PROFILE="$PROFILE" bash "$REPO/employee/setup.sh" "$@"
+  if [ -z "$(conf_get HERMES_HOME)" ] && [ "$ROOT" = "$DEALORA_HOME/hermes" ]; then
+    mkdir -p "$DEALORA_HOME" && printf 'HERMES_HOME=%s\nPROFILE=%s\n' "$ROOT" "$PROFILE" > "$CONF"
+  fi
+  if running; then
+    say "she is running: restart her (dealora stop && dealora start) for the new settings to take effect"
+  else
+    say "next: dealora start"
+  fi
+}
+
+cmd_start() {
+  need_hermes
+  [ -d "$PROFILE_HOME" ] || die "no employee yet: run dealora setup first"
+  [ ! -e "$PROFILE_HOME/gateway.parked" ] || die "profile $PROFILE is parked: remove $PROFILE_HOME/gateway.parked first"
+  if running; then
+    say "she is already running (pid $(cat "$PIDFILE"))"
+  else
+    mkdir -p "$ROOT/logs"
+    local dist
+    dist="$(webapp_dist || true)"
+    [ -n "$dist" ] || warn "no workbench bundle in $REPO/workbench/dist: she works, but there is nothing to open (see dealora doctor)"
+    say "starting her gateway (log: $GATEWAY_OUT)"
+    (
+      [ -n "$dist" ] && export HERMES_WEBAPP_DIST="$dist"
+      cd /tmp && nohup bash "$REPO/employee/scripts/run_gateway.sh" >> "$GATEWAY_OUT" 2>&1 &
+      echo $! > "$PIDFILE"
+    )
+  fi
+  local i
+  for i in $(seq 1 90); do
+    answering && break
+    running || die "the gateway stopped; see dealora logs"
+    sleep 1
+  done
+  answering || die "the workbench did not answer within 90 seconds; see dealora logs"
+  say "she is at work"
+  cmd_open "$@"
+}
+
+cmd_open() {
+  need_hermes
+  local link dist print=0
+  [ "${1:-}" = "--print" ] && print=1
+  answering || die "she is not running: dealora start"
+  dist="$(webapp_dist || true)"
+  link="$(
+    [ -n "$dist" ] && export HERMES_WEBAPP_DIST="$dist"
+    h webapp --skip-build --no-open 2>&1 | grep -Eo 'https?://[^[:space:]]+' | tail -n 1
+  )" || true
+  [ -n "$link" ] || die "no sign-in link (is she running? dealora status)"
+  echo "  workbench: $link"
+  echo "  (the link works once; run dealora open for a new one)"
+  if [ "$print" = 0 ]; then
+    if command -v open >/dev/null 2>&1; then open "$link"
+    elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$link" >/dev/null 2>&1 || true
+    fi
+  fi
+}
+
+cmd_stop() {
+  if running; then
+    local pid
+    pid="$(cat "$PIDFILE")"
+    say "stopping her gateway (pid $pid)"
+    kill "$pid" 2>/dev/null || true
+    for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+    rm -f "$PIDFILE"
+  else
+    say "she is not running (started by dealora)"
+  fi
+}
+
+cmd_status() {
+  need_hermes
+  local py company cap
+  echo "$(answering && echo "● running" || echo "○ stopped")  profile $PROFILE in $ROOT"
+  py="$(find_python || true)"
+  if [ -n "$py" ] && [ -f "$PROFILE_HOME/employee/company.json" ]; then
+    company="$("$py" "$REPO/employee/onboard.py" get "$PROFILE_HOME" company.name 2>/dev/null || true)"
+    [ -z "$company" ] || echo "  sells for $company"
+  fi
+  if [ -n "$py" ]; then
+    cap="$(h -p "$PROFILE" config get plugins.entries.dealora.settings.daily_cap_cny 2>/dev/null || echo 10)"
+    "$py" "$REPO/employee/scripts/status.py" "$PROFILE_HOME" --cap-cny "$cap"
+  fi
+  if answering; then echo "  workbench: http://127.0.0.1:$(webapp_port)/ (dealora open for a sign-in link)"; fi
+}
+
+cmd_logs() {
+  local files=()
+  for f in "$GATEWAY_OUT" "$ROOT/logs/dealora-gateway-runs.log" "$PROFILE_HOME/plugin-data/dealora/simulator.log"; do
+    [ -f "$f" ] && files+=("$f")
+  done
+  [ ${#files[@]} -gt 0 ] || die "no logs yet"
+  if [ "${1:-}" = "-f" ]; then tail -n 40 -f "${files[@]}"; else tail -n 40 "${files[@]}"; fi
+}
+
+cmd_doctor() {
+  local py version want job key dist
+  echo "Dealora $(git -C "$REPO" describe --tags --always 2>/dev/null || echo '?') at $REPO"
+  echo "Hermes home: $ROOT, profile: $PROFILE"
+
+  py="$(find_python || true)"
+  if [ -n "$py" ]; then ok "Python: $("$py" -c 'import sys; print(sys.version.split()[0])') ($py)"; else bad "Python 3.9+ not found"; fi
+
+  want="$(awk 'NF { print $NF; exit }' "$REPO/workbench/HERMES_REF")"
+  if [ -n "$HERMES" ]; then
+    version="$(h --version 2>/dev/null | grep -Eo 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
+    if [ "$version" = "$want" ]; then ok "Hermes Agent $version"; else warn "Hermes Agent ${version:-unknown}; this release is tested with $want"; fi
+  else
+    bad "Hermes not found in $ROOT"
+  fi
+
+  if [ -d "$PROFILE_HOME" ]; then ok "profile $PROFILE"; else bad "no profile $PROFILE: run dealora setup"; fi
+  if [ -n "$py" ] && [ -f "$PROFILE_HOME/employee/company.json" ]; then
+    ok "company profile: $("$py" "$REPO/employee/onboard.py" get "$PROFILE_HOME" company.name) ($("$py" "$REPO/employee/onboard.py" get "$PROFILE_HOME" tz.name))"
+    local states
+    states="$("$py" "$REPO/employee/onboard.py" show "$PROFILE_HOME" | grep -E '^  (missing|changed) ' || true)"
+    if [ -z "$states" ]; then ok "job description, skills and notes as rendered"
+    else warn "employee files changed since setup (kept as they are):"; echo "$states" | sed 's/^/      /'; fi
+  else
+    bad "no company profile: run dealora setup"
+  fi
+
+  if [ "$(readlink "$PROFILE_HOME/plugins/dealora" 2>/dev/null || true)" = "$REPO/plugin/dealora" ]; then
+    ok "dealora plugin linked from this checkout"
+  else
+    bad "dealora plugin not linked from $REPO: run dealora setup"
+  fi
+  key="$PROFILE_HOME/.env"
+  if grep -q '^DEEPSEEK_API_KEY=.\+' "$key" 2>/dev/null; then ok "DeepSeek API key in the profile's .env"
+  else bad "no DeepSeek API key: add DEEPSEEK_API_KEY=... to $key"; fi
+
+  if [ -n "$HERMES" ] && [ -d "$PROFILE_HOME" ]; then
+    job="$(h -p "$PROFILE" cron list 2>/dev/null | grep -c 'dealora-simulator (test)' || true)"
+    if [ "${job:-0}" -gt 0 ]; then ok "simulated buyers scheduled"; else bad "simulated buyers not scheduled: run dealora setup"; fi
+  fi
+
+  dist="$(webapp_dist || true)"
+  if [ -n "$dist" ]; then ok "workbench bundle"; else bad "no workbench bundle: download it from the release, or run workbench/scripts/build.sh"; fi
+  if answering; then ok "gateway running, workbench on port $(webapp_port)"
+  elif running; then warn "gateway starting (or stuck): dealora logs"
+  else warn "gateway not running: dealora start"; fi
+
+  if [ -n "$py" ] && [ -f "$PROFILE_HOME/plugin-data/dealora/dealora.db" ]; then
+    "$py" "$REPO/employee/scripts/status.py" "$PROFILE_HOME" | grep -E 'spent|scheduler' | sed 's/^  /  · /'
+  fi
+  [ "$PROBLEMS" = 0 ] && echo "No problems found." || { echo "$PROBLEMS problem(s) found."; exit 1; }
+}
+
+cmd_uninstall() {
+  local sure="${1:-}"
+  case "$ROOT" in
+    "$DEALORA_HOME"/*) ;;
+    *) die "$ROOT was not made by install.sh; remove her yourself: dealora stop, then hermes profile delete $PROFILE" ;;
+  esac
+  echo "This removes $DEALORA_HOME: her Hermes installation, her company profile, her notes and her records."
+  if [ "$sure" != "--yes" ]; then
+    printf 'Type "remove" to go ahead: '
+    read -r answer
+    [ "$answer" = remove ] || die "nothing removed"
+  fi
+  cmd_stop
+  local name entry
+  for name in dealora hermes hermes-agent hermes-acp; do
+    entry="$HOME/.local/bin/$name"
+    if [ -L "$entry" ]; then
+      case "$(readlink "$entry")" in "$DEALORA_HOME"/*) rm -f "$entry" ;; esac
+    elif [ -f "$entry" ] && grep -q "$DEALORA_HOME/" "$entry" 2>/dev/null; then
+      rm -f "$entry"                 # a launcher script for the Hermes installed under $DEALORA_HOME
+    fi
+  done
+  rm -rf "$DEALORA_HOME"
+  say "removed $DEALORA_HOME"
+}
+
+case "$COMMAND" in
+  setup) cmd_setup "$@" ;;
+  start) cmd_start "$@" ;;
+  open) cmd_open "$@" ;;
+  stop) cmd_stop ;;
+  restart) cmd_stop; cmd_start "$@" ;;
+  status) cmd_status ;;
+  logs) cmd_logs "$@" ;;
+  doctor) cmd_doctor ;;
+  uninstall) cmd_uninstall "$@" ;;
+  *) echo "unknown command: $COMMAND" >&2; usage; exit 2 ;;
+esac

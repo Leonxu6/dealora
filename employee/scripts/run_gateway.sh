@@ -15,7 +15,9 @@ LOG="${HERMES_HOME:-$HOME/.hermes}/logs/dealora-gateway-runs.log"
 mkdir -p "$(dirname "$LOG")"
 
 stamp() { date "+%Y-%m-%dT%H:%M:%S%z"; }
-trap 'echo "$(stamp) stopped by hand" | tee -a "$LOG"; exit 0' INT TERM
+child=""
+# Stopped (Ctrl-C here, or `dealora stop`): stop the gateway too, and wait for it to finish.
+trap 'echo "$(stamp) stopped by hand" | tee -a "$LOG"; [ -n "$child" ] && kill "$child" 2>/dev/null && wait "$child" 2>/dev/null; exit 0' INT TERM
 
 cd /tmp || exit 1          # never start it inside a project folder: its tools would run there
 if command -v caffeinate >/dev/null 2>&1; then
@@ -24,7 +26,9 @@ fi
 
 while true; do
     echo "$(stamp) gateway starting" | tee -a "$LOG"
-    "$HERMES" gateway run -v
+    "$HERMES" gateway run -v &
+    child=$!
+    wait "$child"
     code=$?
     echo "$(stamp) gateway exited with $code; starting again in 5s" | tee -a "$LOG"
     sleep 5
