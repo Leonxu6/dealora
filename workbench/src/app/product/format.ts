@@ -121,7 +121,7 @@ function dayBefore(day: string): string {
   return new Date(Date.UTC(year, month - 1, date - 1)).toISOString().slice(0, 10)
 }
 
-/** A day of the log in words: 「今日」「昨日」「12月3日」 */
+/** A day of the log in words: 「今日」「昨日」「12月3日」, "3 Dec" */
 export function dayName(text: ProductText, day: string, now: Date = new Date()): string {
   const today = employeeDay(now)
 
@@ -135,10 +135,10 @@ export function dayName(text: ProductText, day: string, now: Date = new Date()):
 
   const [, month, date] = day.split('-').map(Number)
 
-  return fill(text.log.day, { month, day: date })
+  return fill(text.log.day, { mon: text.time.months[month - 1], day: date })
 }
 
-/** 「今日 14:05」「昨日 23:55」「12月3日 14:05」 */
+/** 「今日 14:05」「昨日 23:55」「12月3日 14:05」, "3 Dec 14:05" */
 export function when(text: ProductText, value?: null | string, now: Date = new Date()): string {
   const date = parse(value)
 
@@ -164,7 +164,7 @@ export function when(text: ProductText, value?: null | string, now: Date = new D
   const [year, month, day] = dayFormat.format(date).split('-').map(Number)
   const sameYear = dayFormat.format(now).startsWith(`${year}-`)
 
-  return fill(sameYear ? text.time.date : text.time.dateYear, { year, month, day, clock })
+  return fill(sameYear ? text.time.date : text.time.dateYear, { year, mon: text.time.months[month - 1], day, clock })
 }
 
 /** A length of time in its largest whole unit: 「45 秒」「12 分鐘」「3 小時」「2 天」 */

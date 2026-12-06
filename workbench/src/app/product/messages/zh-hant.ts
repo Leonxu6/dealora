@@ -95,7 +95,7 @@ export const zhHant = {
     next: '後一天',
     today: '今日',
     yesterday: '昨日',
-    day: '{month}月{day}日',
+    day: '{mon}{day}日',
     jobsDone: '完成工作',
     summary: '每日總結',
     summaryLater: '今日的總結會在 {time} 寫好。',
@@ -132,6 +132,8 @@ export const zhHant = {
     failed: '儲存不成功，請再試一次。'
   },
   languageName: { 'zh-hant': '繁體中文', zh: '简体中文', en: 'English' },
+  // Between a label and what it labels: 「下一步：…」, "Next step: …"
+  colon: '：',
   tasks: {
     running: '進行中',
     upcoming: '接下來',
@@ -344,8 +346,10 @@ export const zhHant = {
     today: '今日 {clock}',
     yesterday: '昨日 {clock}',
     tomorrow: '明日 {clock}',
-    date: '{month}月{day}日 {clock}',
-    dateYear: '{year}年{month}月{day}日 {clock}',
+    date: '{mon}{day}日 {clock}',
+    dateYear: '{year}年{mon}{day}日 {clock}',
+    // How a month is written in a date: 「12月」, "Dec"
+    months: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
     seconds: '{n} 秒',
     minutes: '{n} 分鐘',
     hours: '{n} 小時',

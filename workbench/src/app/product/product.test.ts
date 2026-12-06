@@ -199,6 +199,8 @@ describe('times', () => {
     // Stored in another offset, still shown on her clock.
     expect(when(text, '2026-12-04T03:42:50-08:00', now)).toBe('今日 19:42')
     expect(when(en, '2026-12-03T23:55:00+08:00', now)).toBe('Yesterday 23:55')
+    expect(when(en, '2026-11-29T08:00:00+08:00', now)).toBe('29 Nov 08:00')        // not 29/11: day and month read either way
+    expect(when(en, '2025-12-31T08:00:00+08:00', now)).toBe('31 Dec 2025 08:00')
     expect(when(text, null, now)).toBe('')
     expect(when(text, 'not a time', now)).toBe('')
   })

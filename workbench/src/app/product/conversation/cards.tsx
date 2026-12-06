@@ -152,7 +152,7 @@ function DecisionCard({ id }: { id: number }) {
       <div className={cn('mt-2.5', META_CLASS)}>
         {pending
           ? text.report.inPanel
-          : [text.decisions.resolved, decision.answer].filter(Boolean).join('：')}
+          : [text.decisions.resolved, decision.answer].filter(Boolean).join(text.colon)}
       </div>
     </Card>
   )

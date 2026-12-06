@@ -95,7 +95,7 @@ export const zh: ProductText = {
     next: '后一天',
     today: '今天',
     yesterday: '昨天',
-    day: '{month}月{day}日',
+    day: '{mon}{day}日',
     jobsDone: '完成工作',
     summary: '每日总结',
     summaryLater: '今天的总结会在 {time} 写好。',
@@ -132,6 +132,7 @@ export const zh: ProductText = {
     failed: '保存没有成功，请再试一次。'
   },
   languageName: { 'zh-hant': '繁體中文', zh: '简体中文', en: 'English' },
+  colon: '：',
   tasks: {
     running: '进行中',
     upcoming: '接下来',
@@ -344,8 +345,9 @@ export const zh: ProductText = {
     today: '今天 {clock}',
     yesterday: '昨天 {clock}',
     tomorrow: '明天 {clock}',
-    date: '{month}月{day}日 {clock}',
-    dateYear: '{year}年{month}月{day}日 {clock}',
+    date: '{mon}{day}日 {clock}',
+    dateYear: '{year}年{mon}{day}日 {clock}',
+    months: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
     seconds: '{n} 秒',
     minutes: '{n} 分钟',
     hours: '{n} 小时',

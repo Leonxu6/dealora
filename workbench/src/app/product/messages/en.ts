@@ -95,7 +95,7 @@ export const en: ProductText = {
     next: 'Next day',
     today: 'Today',
     yesterday: 'Yesterday',
-    day: '{day}/{month}',
+    day: '{day} {mon}',
     jobsDone: 'Jobs done',
     summary: 'Daily summary',
     summaryLater: "Today's summary will be ready at {time}.",
@@ -132,6 +132,7 @@ export const en: ProductText = {
     failed: 'Could not save. Please try again.'
   },
   languageName: { 'zh-hant': '繁體中文', zh: '简体中文', en: 'English' },
+  colon: ': ',
   tasks: {
     running: 'In progress',
     upcoming: 'Coming up',
@@ -344,8 +345,9 @@ export const en: ProductText = {
     today: 'Today {clock}',
     yesterday: 'Yesterday {clock}',
     tomorrow: 'Tomorrow {clock}',
-    date: '{day}/{month} {clock}',
-    dateYear: '{day}/{month}/{year} {clock}',
+    date: '{day} {mon} {clock}',
+    dateYear: '{day} {mon} {year} {clock}',
+    months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
     seconds: '{n} s',
     minutes: '{n} min',
     hours: '{n} h',

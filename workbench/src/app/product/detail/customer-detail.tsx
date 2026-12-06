@@ -49,10 +49,10 @@ function historyLine(text: ProductText, event: CompanyHistoryEvent): null | stri
       return fill(text.history.email_in, { subject: asText(detail.subject) })
 
     case 'next_step':
-      return [text.history.next_step, asText(detail.next_action) || asText(detail.title)].filter(Boolean).join('：')
+      return [text.history.next_step, asText(detail.next_action) || asText(detail.title)].filter(Boolean).join(text.colon)
 
     case 'note':
-      return [text.history.note, asText(detail.note) || asText(detail.text)].filter(Boolean).join('：')
+      return [text.history.note, asText(detail.note) || asText(detail.text)].filter(Boolean).join(text.colon)
     case 'updated': {
       // A stage change is recorded as its own event; listing it again here would say it twice.
       const fields = Object.keys(detail)
