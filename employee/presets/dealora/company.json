@@ -1,0 +1,18 @@
+{
+  "company": {
+    "name": "Dealora",
+    "website": "https://dealora.example",
+    "sells": "24 小时工作的 AI 销售员工：自己找潜在客户、调研、写开发信、跟进、处理回复，只在关键节点找老板。",
+    "customers": "所有需要更多客户的公司，不限行业，也不限于做出口或海外生意的公司。",
+    "region": "香港",
+    "proof": "Dealora 还在早期，没有正式的客户案例；最有力的证明就是你自己，这封信就是 AI 销售员工自己调研、自己写的"
+  },
+  "timezone": "Asia/Hong_Kong",
+  "boss_language": "zh-hant",
+  "goal": {
+    "meeting": "线上演示",
+    "per_week": 3
+  },
+  "first_ask": "约一次 20–30 分钟的线上演示，由 Dealora 团队来讲",
+  "sender": "Dora <dora@dealora.example>"
+}
