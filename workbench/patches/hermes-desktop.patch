@@ -1,5 +1,5 @@
 diff --git a/apps/desktop/electron-builder.config.cjs b/apps/desktop/electron-builder.config.cjs
-index 2c0c7850d56..5999d66252d 100644
+index 2c0c7850d5..5999d66252 100644
 --- a/apps/desktop/electron-builder.config.cjs
 +++ b/apps/desktop/electron-builder.config.cjs
 @@ -105,7 +105,8 @@ module.exports = {
@@ -13,7 +13,7 @@ index 2c0c7850d56..5999d66252d 100644
    },
    directories: {
 diff --git a/apps/desktop/electron/main.ts b/apps/desktop/electron/main.ts
-index 77d169366dd..7811e0a9a19 100644
+index 77d169366d..7811e0a9a1 100644
 --- a/apps/desktop/electron/main.ts
 +++ b/apps/desktop/electron/main.ts
 @@ -1404,7 +1404,12 @@ const BOOT_FAKE_STEP_MS = (() => {
@@ -140,7 +140,7 @@ index 77d169366dd..7811e0a9a19 100644
    }
  
 diff --git a/apps/desktop/electron/product-identity.test.ts b/apps/desktop/electron/product-identity.test.ts
-index e568111501d..7302ae32e0e 100644
+index e568111501..7302ae32e0 100644
 --- a/apps/desktop/electron/product-identity.test.ts
 +++ b/apps/desktop/electron/product-identity.test.ts
 @@ -120,7 +120,7 @@ test('nonstable runtime pins userData before the app name can change', async ():
@@ -153,7 +153,7 @@ index e568111501d..7302ae32e0e 100644
    '%s separates stable, canary and independent commits',
    async (
 diff --git a/apps/desktop/index.html b/apps/desktop/index.html
-index 45d2cd5afca..17deff609a8 100644
+index 45d2cd5afc..17deff609a 100644
 --- a/apps/desktop/index.html
 +++ b/apps/desktop/index.html
 @@ -8,7 +8,7 @@
@@ -166,7 +166,7 @@ index 45d2cd5afca..17deff609a8 100644
        // Pre-paint the themed background before the app bundle loads. Without
        // this, the first frame (which is what `ready-to-show` waits for) is the
 diff --git a/apps/desktop/product-identity.cjs b/apps/desktop/product-identity.cjs
-index f4c072ed89d..926a49e22d6 100644
+index f4c072ed89..926a49e22d 100644
 --- a/apps/desktop/product-identity.cjs
 +++ b/apps/desktop/product-identity.cjs
 @@ -2,6 +2,9 @@
@@ -193,7 +193,7 @@ index f4c072ed89d..926a49e22d6 100644
    bundled: {
      display: 'Hermes Agent',
 diff --git a/apps/desktop/scripts/write-build-stamp.mjs b/apps/desktop/scripts/write-build-stamp.mjs
-index 0fee380d180..7f21674a685 100644
+index 0fee380d18..7f21674a68 100644
 --- a/apps/desktop/scripts/write-build-stamp.mjs
 +++ b/apps/desktop/scripts/write-build-stamp.mjs
 @@ -259,7 +259,9 @@ export function buildStampPayload(stamp, env = process.env, platform = process.p
@@ -208,7 +208,7 @@ index 0fee380d180..7f21674a685 100644
    if (!updateMechanism) throw new Error(`Unknown desktop variant: ${variant}`)
    if (channelBuild && updateMechanism === 'external') throw new Error('Channel builds require a supported native update owner')
 diff --git a/apps/desktop/src/app/chat/composer/context-menu.tsx b/apps/desktop/src/app/chat/composer/context-menu.tsx
-index e9773b38e4d..cf91f025674 100644
+index e9773b38e4..cf91f02567 100644
 --- a/apps/desktop/src/app/chat/composer/context-menu.tsx
 +++ b/apps/desktop/src/app/chat/composer/context-menu.tsx
 @@ -25,6 +25,7 @@ import type { ChatBarState } from './types'
@@ -345,7 +345,7 @@ index e9773b38e4d..cf91f025674 100644
    onOpenUrlDialog: () => void
    onPasteClipboardImage?: (opts?: { silent?: boolean }) => Promise<boolean> | void
 diff --git a/apps/desktop/src/app/chat/composer/controls.tsx b/apps/desktop/src/app/chat/composer/controls.tsx
-index 357b23c7cff..9650402b6b7 100644
+index 357b23c7cf..9650402b6b 100644
 --- a/apps/desktop/src/app/chat/composer/controls.tsx
 +++ b/apps/desktop/src/app/chat/composer/controls.tsx
 @@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
@@ -367,7 +367,7 @@ index 357b23c7cff..9650402b6b7 100644
    // a waiting card). Stop only when the composer is empty and a turn is running.
    const showStop = busy && !hasComposerPayload
 diff --git a/apps/desktop/src/app/chat/composer/hooks/use-composer-trigger.ts b/apps/desktop/src/app/chat/composer/hooks/use-composer-trigger.ts
-index 21b6b89a3c7..cac36c8fe4a 100644
+index 21b6b89a3c..cac36c8fe4 100644
 --- a/apps/desktop/src/app/chat/composer/hooks/use-composer-trigger.ts
 +++ b/apps/desktop/src/app/chat/composer/hooks/use-composer-trigger.ts
 @@ -3,6 +3,7 @@ import { type MutableRefObject, type RefObject, useCallback, useEffect, useRef,
@@ -390,7 +390,7 @@ index 21b6b89a3c7..cac36c8fe4a 100644
      // A text-only command has no completion screen once its prose begins. Mixed
      // commands such as /goal stay live so their finite subcommands can still be
 diff --git a/apps/desktop/src/app/chat/composer/index.tsx b/apps/desktop/src/app/chat/composer/index.tsx
-index 0d8b8971072..c1af0ca0d61 100644
+index 0d8b897107..c1af0ca0d6 100644
 --- a/apps/desktop/src/app/chat/composer/index.tsx
 +++ b/apps/desktop/src/app/chat/composer/index.tsx
 @@ -13,6 +13,7 @@ import {
@@ -448,7 +448,7 @@ index 0d8b8971072..c1af0ca0d61 100644
        onQueue={() => {
          // Queueing clears the draft too, so the list over it closes with it.
 diff --git a/apps/desktop/src/app/chat/composer/status-stack/index.tsx b/apps/desktop/src/app/chat/composer/status-stack/index.tsx
-index 754b1c9ec5e..22055795c0d 100644
+index 754b1c9ec5..22055795c0 100644
 --- a/apps/desktop/src/app/chat/composer/status-stack/index.tsx
 +++ b/apps/desktop/src/app/chat/composer/status-stack/index.tsx
 @@ -38,7 +38,7 @@ import { $sessionControlBySession, refreshSessionControl } from '@/store/session
@@ -475,7 +475,7 @@ index 754b1c9ec5e..22055795c0d 100644
    // status card, above the billing wall, above everything. They're the only
    // rows up here you press instead of read, so nothing may ever stack on top
 diff --git a/apps/desktop/src/app/chat/index.tsx b/apps/desktop/src/app/chat/index.tsx
-index 564656a05ed..206d4f02e3c 100644
+index 564656a05e..206d4f02e3 100644
 --- a/apps/desktop/src/app/chat/index.tsx
 +++ b/apps/desktop/src/app/chat/index.tsx
 @@ -53,7 +53,7 @@ import {
@@ -518,7 +518,7 @@ index 564656a05ed..206d4f02e3c 100644
                  freshDraftKey={freshDraftKey}
                  gateway={gateway}
 diff --git a/apps/desktop/src/app/contrib/controller.tsx b/apps/desktop/src/app/contrib/controller.tsx
-index 0db32f91d2d..7ae7fb48fcd 100644
+index 0db32f91d2..7ae7fb48fc 100644
 --- a/apps/desktop/src/app/contrib/controller.tsx
 +++ b/apps/desktop/src/app/contrib/controller.tsx
 @@ -95,7 +95,7 @@ import { watchSessionPins } from '@/store/session-pin-sync'
@@ -565,7 +565,7 @@ index 0db32f91d2d..7ae7fb48fcd 100644
      <SidebarProvider
        className="h-full min-h-0 flex-col bg-background"
 diff --git a/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.test.tsx b/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.test.tsx
-index f97d117e5f2..ad04a7eb0c4 100644
+index f97d117e5f..ad04a7eb0c 100644
 --- a/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.test.tsx
 +++ b/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.test.tsx
 @@ -18,6 +18,7 @@ import {
@@ -604,7 +604,7 @@ index f97d117e5f2..ad04a7eb0c4 100644
  
    describe('stale-result suppression during profile switch', () => {
 diff --git a/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.ts b/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.ts
-index 6d744fe2151..e137b28bf9e 100644
+index 6d744fe215..e137b28bf9 100644
 --- a/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.ts
 +++ b/apps/desktop/src/app/contrib/hooks/use-desktop-integrations.ts
 @@ -43,7 +43,7 @@ import { $botChatScopes, $sessionTiles, storedSessionIdForRuntimeId } from '@/st
@@ -664,7 +664,7 @@ index 6d744fe2151..e137b28bf9e 100644
        // claimed the keystroke (before-input-event), so re-deliver the ^W byte
        // to the PTY instead of closing the pane and killing the shell (#65457).
 diff --git a/apps/desktop/src/app/contrib/layout-presets.ts b/apps/desktop/src/app/contrib/layout-presets.ts
-index f66c0faef23..cf2833f1d31 100644
+index f66c0faef2..cf2833f1d3 100644
 --- a/apps/desktop/src/app/contrib/layout-presets.ts
 +++ b/apps/desktop/src/app/contrib/layout-presets.ts
 @@ -38,6 +38,16 @@ export const DEFAULT_TREE = split(
@@ -693,7 +693,7 @@ index f66c0faef23..cf2833f1d31 100644
      {
        id: 'sidebar-right',
 diff --git a/apps/desktop/src/app/contrib/wiring-effects.ts b/apps/desktop/src/app/contrib/wiring-effects.ts
-index 12327cc5620..e078163ac69 100644
+index 12327cc562..e078163ac6 100644
 --- a/apps/desktop/src/app/contrib/wiring-effects.ts
 +++ b/apps/desktop/src/app/contrib/wiring-effects.ts
 @@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
@@ -718,7 +718,7 @@ index 12327cc5620..e078163ac69 100644
  }
  
 diff --git a/apps/desktop/src/app/contrib/wiring.tsx b/apps/desktop/src/app/contrib/wiring.tsx
-index be5d0e12078..55069e156dc 100644
+index be5d0e1207..55069e156d 100644
 --- a/apps/desktop/src/app/contrib/wiring.tsx
 +++ b/apps/desktop/src/app/contrib/wiring.tsx
 @@ -94,7 +94,7 @@ import { reportPendingUpdateRun } from '@/store/shared-metrics'
@@ -851,7 +851,7 @@ index be5d0e12078..55069e156dc 100644
        )}
      </ContribWiringContext.Provider>
 diff --git a/apps/desktop/src/app/gateway/hooks/use-gateway-boot.ts b/apps/desktop/src/app/gateway/hooks/use-gateway-boot.ts
-index f8866777264..2b00fafc498 100644
+index f886677726..2b00fafc49 100644
 --- a/apps/desktop/src/app/gateway/hooks/use-gateway-boot.ts
 +++ b/apps/desktop/src/app/gateway/hooks/use-gateway-boot.ts
 @@ -117,7 +117,7 @@ import {
@@ -874,7 +874,7 @@ index f8866777264..2b00fafc498 100644
              // Non-blocking: chat stays readable/draftable while we keep retrying.
              // Settings / Gateway menu remain reachable without a modal lockout.
 diff --git a/apps/desktop/src/app/hooks/use-keybinds.ts b/apps/desktop/src/app/hooks/use-keybinds.ts
-index 36dd8040dbd..1e1c6f1274e 100644
+index 36dd8040db..1e1c6f1274 100644
 --- a/apps/desktop/src/app/hooks/use-keybinds.ts
 +++ b/apps/desktop/src/app/hooks/use-keybinds.ts
 @@ -89,7 +89,7 @@ import {
@@ -934,7 +934,7 @@ index 36dd8040dbd..1e1c6f1274e 100644
  
          if (typeChar && composerFocusKeysAllowed(event, 'type')) {
 diff --git a/apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/status.ts b/apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/status.ts
-index b08b2c686a0..54016d1c8b1 100644
+index b08b2c686a..54016d1c8b 100644
 --- a/apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/status.ts
 +++ b/apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/status.ts
 @@ -17,6 +17,7 @@ import { flashPetActivity, setPetActivity } from '@/store/pet'
@@ -957,7 +957,7 @@ index b08b2c686a0..54016d1c8b1 100644
    }
  
 diff --git a/apps/desktop/src/app/session/hooks/use-prompt-actions/index.ts b/apps/desktop/src/app/session/hooks/use-prompt-actions/index.ts
-index 7fd33251cf1..09b693e4045 100644
+index 7fd33251cf..09b693e404 100644
 --- a/apps/desktop/src/app/session/hooks/use-prompt-actions/index.ts
 +++ b/apps/desktop/src/app/session/hooks/use-prompt-actions/index.ts
 @@ -46,6 +46,7 @@ import { pruneFinishedSessionSubagents } from '@/store/subagents'
@@ -979,7 +979,7 @@ index 7fd33251cf1..09b693e4045 100644
            notify({
              kind: 'warning',
 diff --git a/apps/desktop/src/components/assistant-ui/markdown-text.tsx b/apps/desktop/src/components/assistant-ui/markdown-text.tsx
-index 9f6383c2264..57b85fa6a77 100644
+index 9f6383c226..57b85fa6a7 100644
 --- a/apps/desktop/src/components/assistant-ui/markdown-text.tsx
 +++ b/apps/desktop/src/components/assistant-ui/markdown-text.tsx
 @@ -25,6 +25,7 @@ import {
@@ -1010,7 +1010,7 @@ index 9f6383c2264..57b85fa6a77 100644
      return text
    }
 diff --git a/apps/desktop/src/components/assistant-ui/thread/assistant-message.tsx b/apps/desktop/src/components/assistant-ui/thread/assistant-message.tsx
-index 1c9f4a2cd26..c6dca564a2d 100644
+index 1c9f4a2cd2..c6dca564a2 100644
 --- a/apps/desktop/src/components/assistant-ui/thread/assistant-message.tsx
 +++ b/apps/desktop/src/components/assistant-ui/thread/assistant-message.tsx
 @@ -21,6 +21,7 @@ import {
@@ -1109,7 +1109,7 @@ index 1c9f4a2cd26..c6dca564a2d 100644
            onOpenChange={setPickerOpen}
            onSelect={pickEmoji}
 diff --git a/apps/desktop/src/components/assistant-ui/thread/list.tsx b/apps/desktop/src/components/assistant-ui/thread/list.tsx
-index 31fe6b5a9cf..14671f54a62 100644
+index 31fe6b5a9c..14671f54a6 100644
 --- a/apps/desktop/src/components/assistant-ui/thread/list.tsx
 +++ b/apps/desktop/src/components/assistant-ui/thread/list.tsx
 @@ -18,6 +18,7 @@ import {
@@ -1149,7 +1149,7 @@ index 31fe6b5a9cf..14671f54a62 100644
            {!renderEmpty && clampToComposer && (
              <div
 diff --git a/apps/desktop/src/components/assistant-ui/thread/message-hover-time.tsx b/apps/desktop/src/components/assistant-ui/thread/message-hover-time.tsx
-index 2db3197768f..639620a2969 100644
+index 2db3197768..639620a296 100644
 --- a/apps/desktop/src/components/assistant-ui/thread/message-hover-time.tsx
 +++ b/apps/desktop/src/components/assistant-ui/thread/message-hover-time.tsx
 @@ -2,11 +2,13 @@ import { useAuiState } from '@assistant-ui/react'
@@ -1178,7 +1178,7 @@ index 2db3197768f..639620a2969 100644
  
    return (
 diff --git a/apps/desktop/src/components/assistant-ui/thread/message-parts.tsx b/apps/desktop/src/components/assistant-ui/thread/message-parts.tsx
-index 4d56c0e9f77..d4cdc47dfcb 100644
+index 4d56c0e9f7..d4cdc47dfc 100644
 --- a/apps/desktop/src/components/assistant-ui/thread/message-parts.tsx
 +++ b/apps/desktop/src/components/assistant-ui/thread/message-parts.tsx
 @@ -10,6 +10,7 @@ import { useStore } from '@nanostores/react'
@@ -1288,7 +1288,7 @@ index 4d56c0e9f77..d4cdc47dfcb 100644
        timestamp={timestamp}
      >
 diff --git a/apps/desktop/src/components/assistant-ui/thread/status.tsx b/apps/desktop/src/components/assistant-ui/thread/status.tsx
-index d9ebf1575f4..bfa060062da 100644
+index d9ebf1575f..bfa060062d 100644
 --- a/apps/desktop/src/components/assistant-ui/thread/status.tsx
 +++ b/apps/desktop/src/components/assistant-ui/thread/status.tsx
 @@ -3,6 +3,7 @@ import { useStore } from '@nanostores/react'
@@ -1332,7 +1332,7 @@ index d9ebf1575f4..bfa060062da 100644
    return (
      <StatusRow className="pl-(--message-text-indent)" data-slot="aui_background-resume" label={label}>
 diff --git a/apps/desktop/src/components/assistant-ui/thread/system-message.tsx b/apps/desktop/src/components/assistant-ui/thread/system-message.tsx
-index 5cb3ea78c9d..ff01cbfd200 100644
+index 5cb3ea78c9..ff01cbfd20 100644
 --- a/apps/desktop/src/components/assistant-ui/thread/system-message.tsx
 +++ b/apps/desktop/src/components/assistant-ui/thread/system-message.tsx
 @@ -1,6 +1,7 @@
@@ -1373,7 +1373,7 @@ index 5cb3ea78c9d..ff01cbfd200 100644
      return (
        <MessagePrimitive.Root
 diff --git a/apps/desktop/src/components/assistant-ui/thread/timeline.tsx b/apps/desktop/src/components/assistant-ui/thread/timeline.tsx
-index 07dbfd3581d..dc9385a18a5 100644
+index 07dbfd3581..dc9385a18a 100644
 --- a/apps/desktop/src/components/assistant-ui/thread/timeline.tsx
 +++ b/apps/desktop/src/components/assistant-ui/thread/timeline.tsx
 @@ -8,6 +8,7 @@ import { useI18n } from '@/i18n'
@@ -1396,7 +1396,7 @@ index 07dbfd3581d..dc9385a18a5 100644
  
  const ActiveThreadTimeline: FC = () => {
 diff --git a/apps/desktop/src/components/assistant-ui/thread/user-message.tsx b/apps/desktop/src/components/assistant-ui/thread/user-message.tsx
-index 212dc273dd2..b70f6b6482a 100644
+index 212dc273dd..b70f6b6482 100644
 --- a/apps/desktop/src/components/assistant-ui/thread/user-message.tsx
 +++ b/apps/desktop/src/components/assistant-ui/thread/user-message.tsx
 @@ -2,6 +2,8 @@ import { ActionBarPrimitive, BranchPickerPrimitive, MessagePrimitive, useAuiStat
@@ -1458,7 +1458,7 @@ index 212dc273dd2..b70f6b6482a 100644
    // compact system-style notice (after all hooks above have run).
    if (PROCESS_NOTIFICATION_RE.test(messageText.trim())) {
 diff --git a/apps/desktop/src/components/assistant-ui/tool/fallback.tsx b/apps/desktop/src/components/assistant-ui/tool/fallback.tsx
-index 82d86196e17..896cf8bef75 100644
+index 82d86196e1..896cf8bef7 100644
 --- a/apps/desktop/src/components/assistant-ui/tool/fallback.tsx
 +++ b/apps/desktop/src/components/assistant-ui/tool/fallback.tsx
 @@ -18,6 +18,7 @@ import {
@@ -1491,7 +1491,7 @@ index 82d86196e17..896cf8bef75 100644
    endIndex,
    startIndex
 diff --git a/apps/desktop/src/components/chat/intro.tsx b/apps/desktop/src/components/chat/intro.tsx
-index 75efbfd7e0a..006d202cc5e 100644
+index 75efbfd7e0..006d202cc5 100644
 --- a/apps/desktop/src/components/chat/intro.tsx
 +++ b/apps/desktop/src/components/chat/intro.tsx
 @@ -146,7 +146,7 @@ function pickCopy(copies: IntroCopy[], seed = 0): IntroCopy {
@@ -1504,7 +1504,7 @@ index 75efbfd7e0a..006d202cc5e 100644
  function resolveCopy(personality?: string, seed?: number): IntroCopy {
    const personalityKey = normalizeKey(personality)
 diff --git a/apps/desktop/src/i18n/profile-provider.tsx b/apps/desktop/src/i18n/profile-provider.tsx
-index 21fbc0fa272..03f393f4f46 100644
+index 21fbc0fa27..03f393f4f4 100644
 --- a/apps/desktop/src/i18n/profile-provider.tsx
 +++ b/apps/desktop/src/i18n/profile-provider.tsx
 @@ -4,12 +4,20 @@ import { type ReactNode, useEffect } from 'react'
@@ -1546,7 +1546,7 @@ index 21fbc0fa272..03f393f4f46 100644
  }
  
 diff --git a/apps/desktop/src/i18n/zh-hant_assistant.ts b/apps/desktop/src/i18n/zh-hant_assistant.ts
-index e8ca720675b..6621d7ecea4 100644
+index e8ca720675..6621d7ecea 100644
 --- a/apps/desktop/src/i18n/zh-hant_assistant.ts
 +++ b/apps/desktop/src/i18n/zh-hant_assistant.ts
 @@ -35,6 +35,7 @@ export const zhHantAssistant = {
@@ -1558,7 +1558,7 @@ index e8ca720675b..6621d7ecea4 100644
        resumeWhenBackgroundDone: count =>
          count === 1 ? '背景工作完成後將自動繼續' : `${count} 個背景工作完成後將自動繼續`,
 diff --git a/apps/desktop/src/lib/boot-failure.test.ts b/apps/desktop/src/lib/boot-failure.test.ts
-index 6092caddd1a..ca02c1bbb9e 100644
+index 6092caddd1..ca02c1bbb9 100644
 --- a/apps/desktop/src/lib/boot-failure.test.ts
 +++ b/apps/desktop/src/lib/boot-failure.test.ts
 @@ -38,7 +38,7 @@ it('shows a rejected loader’s cause and reloads only when the user clicks Relo
@@ -1609,7 +1609,7 @@ index 6092caddd1a..ca02c1bbb9e 100644
  
  it.each(['constructor', 'load', 'rejection'])('keeps recovery usable after a font %s failure', async failure => {
 diff --git a/apps/desktop/src/lib/boot-failure.ts b/apps/desktop/src/lib/boot-failure.ts
-index b5952ac1683..09cdee481f4 100644
+index b5952ac168..09cdee481f 100644
 --- a/apps/desktop/src/lib/boot-failure.ts
 +++ b/apps/desktop/src/lib/boot-failure.ts
 @@ -76,7 +76,7 @@ export function showBootFailure(error: unknown, reload: () => void = () => locat
@@ -1631,7 +1631,7 @@ index b5952ac1683..09cdee481f4 100644
  
    const message = document.createElement('p')
 diff --git a/apps/desktop/src/store/agent-notices.ts b/apps/desktop/src/store/agent-notices.ts
-index c8759460325..1b3d6ff2a35 100644
+index c875946032..1b3d6ff2a3 100644
 --- a/apps/desktop/src/store/agent-notices.ts
 +++ b/apps/desktop/src/store/agent-notices.ts
 @@ -1,5 +1,6 @@
@@ -1655,7 +1655,7 @@ index c8759460325..1b3d6ff2a35 100644
  
    if (toast) {
 diff --git a/apps/desktop/src/store/browser-tab-title.ts b/apps/desktop/src/store/browser-tab-title.ts
-index 03f44ced80b..6824d28753a 100644
+index 03f44ced80..6824d28753 100644
 --- a/apps/desktop/src/store/browser-tab-title.ts
 +++ b/apps/desktop/src/store/browser-tab-title.ts
 @@ -27,8 +27,10 @@ import { $sessions, sessionMatchesStoredId } from './session'
@@ -1683,7 +1683,7 @@ index 03f44ced80b..6824d28753a 100644
    // a running turn rather than beside it.
    const mark = needsInput ? '⚠' : working ? '●' : ''
 diff --git a/apps/desktop/src/store/interface-mode.ts b/apps/desktop/src/store/interface-mode.ts
-index b0a164b40cc..7403d54151e 100644
+index b0a164b40c..7403d54151 100644
 --- a/apps/desktop/src/store/interface-mode.ts
 +++ b/apps/desktop/src/store/interface-mode.ts
 @@ -4,7 +4,7 @@ import { createLayoutPersistence } from '@/lib/layout-persistence'
@@ -1719,7 +1719,7 @@ index b0a164b40cc..7403d54151e 100644
  
  export function setInterfaceMode(mode: InterfaceMode) {
 diff --git a/apps/desktop/src/store/native-notifications.ts b/apps/desktop/src/store/native-notifications.ts
-index 8a070c85e64..9396399d5a8 100644
+index 8a070c85e6..9396399d5a 100644
 --- a/apps/desktop/src/store/native-notifications.ts
 +++ b/apps/desktop/src/store/native-notifications.ts
 @@ -20,6 +20,7 @@ import {
@@ -1744,7 +1744,7 @@ index 8a070c85e64..9396399d5a8 100644
  }
  
 diff --git a/apps/desktop/src/store/notifications.ts b/apps/desktop/src/store/notifications.ts
-index d026f0d4890..43595fd45e2 100644
+index d026f0d489..43595fd45e 100644
 --- a/apps/desktop/src/store/notifications.ts
 +++ b/apps/desktop/src/store/notifications.ts
 @@ -6,6 +6,7 @@ import { servedByHermesCloud } from '@/lib/hermes-cloud-host'
@@ -1768,7 +1768,7 @@ index d026f0d4890..43595fd45e2 100644
  
    return {
 diff --git a/apps/desktop/src/store/updates.ts b/apps/desktop/src/store/updates.ts
-index a25f4d14c15..22d88d5af6d 100644
+index a25f4d14c1..22d88d5af6 100644
 --- a/apps/desktop/src/store/updates.ts
 +++ b/apps/desktop/src/store/updates.ts
 @@ -25,6 +25,7 @@ import { $connectionsRegistry, refreshConnectionsRegistry } from '@/store/connec
@@ -1803,7 +1803,7 @@ index a25f4d14c15..22d88d5af6d 100644
      dismissNotification(INSTALL_METHOD_TOAST_ID)
  
 diff --git a/apps/desktop/src/store/windows.ts b/apps/desktop/src/store/windows.ts
-index d971c9c3c69..4525a896cbe 100644
+index d971c9c3c6..4525a896cb 100644
 --- a/apps/desktop/src/store/windows.ts
 +++ b/apps/desktop/src/store/windows.ts
 @@ -125,9 +125,69 @@ export function isPeerInstanceWindow(search = typeof window === 'undefined' ? ''
@@ -1879,7 +1879,7 @@ index d971c9c3c69..4525a896cbe 100644
  // Set by Electron only for an explicit "Open profile in new window". An
  // ordinary ⌘⇧N peer also carries profile/connectionId (its boot seed) but not
 diff --git a/apps/desktop/src/styles.css b/apps/desktop/src/styles.css
-index a8422176230..0d49f3250ce 100644
+index a842217623..0d49f3250c 100644
 --- a/apps/desktop/src/styles.css
 +++ b/apps/desktop/src/styles.css
 @@ -4301,3 +4301,18 @@ html[data-hermes-desktop-host='browser'] [data-slot='sidebar-container'] {

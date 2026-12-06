@@ -7,7 +7,8 @@
 #   workbench/scripts/sync-from-fork.sh ~/code/hermes-agent            # the checked-out commit
 #   workbench/scripts/sync-from-fork.sh ~/code/hermes-agent dealora    # a branch or commit
 #
-# Only committed work is copied. The branch may add or change files under apps/desktop only.
+# Only committed work is copied. The branch may add or change files under apps/desktop only. The
+# patch is written with 10-character object names, so it does not change when the checkout grows.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -31,7 +32,7 @@ printf '%s\n' "$CHANGES" | awk -F'\t' '$1 == "A" { print $2 }' | while IFS= read
   git -C "$FORK" show "$TIP:$path" > "$dest"
 done
 printf '%s\n' "$CHANGES" | awk -F'\t' '$1 == "M" { print $2 }' \
-  | xargs git -C "$FORK" diff --no-renames --no-color --no-ext-diff "$REF" "$TIP" -- > "$HERE/patches/hermes-desktop.patch"
+  | xargs git -C "$FORK" diff --no-renames --no-color --no-ext-diff --abbrev=10 "$REF" "$TIP" -- > "$HERE/patches/hermes-desktop.patch"
 
 added="$(printf '%s\n' "$CHANGES" | awk -F'\t' '$1 == "A"' | wc -l | tr -d ' ')"
 changed="$(printf '%s\n' "$CHANGES" | awk -F'\t' '$1 == "M"' | wc -l | tr -d ' ')"
