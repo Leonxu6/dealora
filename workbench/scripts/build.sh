@@ -2,6 +2,7 @@
 # Build the Dealora workbench: a static web bundle the gateway serves at http://127.0.0.1:9120/.
 #
 #   workbench/scripts/build.sh                 # fetch the pinned upstream desktop source, build
+#   workbench/scripts/build.sh --test          # and then type-check it and run the product shell's tests
 #   HERMES_SRC=~/code/hermes-agent workbench/scripts/build.sh   # clone from a local checkout instead
 #
 # What it does:
@@ -9,6 +10,7 @@
 #      (sparse: only the parts the web build reads) into workbench/.build/hermes
 #   2. lays the product shell (workbench/src) over apps/desktop/src and applies workbench/patches/*.patch
 #   3. runs the upstream web build and copies the result to workbench/dist
+#   4. with --test: the upstream type check and the product shell's tests, on the same source
 #
 # Needs git, Node.js 26+ and the pnpm version the upstream lockfile pins (12.x). If they are not on
 # PATH it looks in the agent runtime's tool folder ($HERMES_HOME/tools), and installs a private pnpm
@@ -24,6 +26,13 @@ UPSTREAM="${HERMES_SRC:-https://github.com/NousResearch/hermes-agent.git}"
 
 say() { printf '\033[36m→\033[0m %s\n' "$*"; }
 die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
+
+TEST=0
+case "${1:-}" in
+  --test) TEST=1 ;;
+  "") ;;
+  *) die "unknown option: $1" ;;
+esac
 
 tool_dirs() {
   local h
@@ -98,3 +107,24 @@ say "building the web bundle (node $(node -v), pnpm $(pnpm --version))"
 rm -rf "$OUT"
 cp -R "$SRC/apps/desktop/dist-webapp" "$OUT"
 say "done: $OUT ($(du -sh "$OUT" | awk '{print $1}'))"
+
+if [ "$TEST" = 1 ]; then
+  # The web build installed every dependency of apps/desktop, dev ones included, in its own
+  # workspace, a mirror of the source above.
+  APP="$SRC/.build/webapp-workspace/apps/desktop"
+  [ -x "$APP/node_modules/.bin/vitest" ] || die "no test dependencies in $APP"
+  # Our tests: every test file in workbench/src.
+  OURS=()
+  while IFS= read -r f; do OURS+=("$f"); done < <(cd "$HERE" && find src -name '*.test.ts' -o -name '*.test.tsx' | sort)
+  # The whole app is type-checked, our tests included; upstream's own tests are left out, as some
+  # read fixtures from outside the part of the upstream repository this build checks out.
+  {
+    printf '{\n  "extends": "./tsconfig.json",\n  "include": ["src", "../shared/src"],\n'
+    printf '  "exclude": ["e2e", "electron", "playwright.config.ts", "src/**/*.test.ts", "src/**/*.test.tsx"],\n'
+    printf '  "files": [%s]\n}\n' "$(printf '"%s",' "${OURS[@]}" | sed 's/,$//')"
+  } > "$APP/tsconfig.dealora-check.json"
+  say "type check"
+  (cd "$APP" && node_modules/.bin/tsc -p tsconfig.dealora-check.json --noEmit)
+  say "product shell tests (${#OURS[@]} files)"
+  (cd "$APP" && node_modules/.bin/vitest run --project ui "${OURS[@]}")
+fi

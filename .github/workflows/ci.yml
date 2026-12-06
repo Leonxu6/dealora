@@ -1,0 +1,147 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Plugin, onboarding and simulator tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - name: Plugin (Python 3.11, the runtime's)
+        working-directory: plugin
+        run: uv run --no-project --python 3.11 --with pytest --with pyyaml python -m pytest -q -p no:cacheprovider dealora/tests
+      - name: Simulator
+        run: uv run --no-project --python 3.11 --with pytest python -m pytest -q -p no:cacheprovider simulator/tests
+      - name: Onboarding (Python 3.9, the oldest system Python it supports)
+        run: uv run --no-project --python 3.9 --with pytest python -m pytest -q -p no:cacheprovider employee/tests
+      - name: Onboarding (Python 3.13)
+        run: uv run --no-project --python 3.13 --with pytest python -m pytest -q -p no:cacheprovider employee/tests
+
+  shell:
+    name: Shell scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: shellcheck
+        run: |
+          shellcheck --version
+          shellcheck -S warning install.sh bin/dealora employee/setup.sh employee/scripts/*.sh workbench/scripts/*.sh
+
+  workbench:
+    name: Workbench (build, type check, tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Build from the pinned upstream source and our overlay, then check it
+        run: workbench/scripts/build.sh --test
+      - name: Bundle
+        run: tar -czf dealora-workbench.tar.gz -C workbench/dist .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: workbench
+          path: dealora-workbench.tar.gz
+          retention-days: 7
+
+  install:
+    name: install.sh on ${{ matrix.os }}
+    needs: workbench
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: workbench
+      - name: Install as a stranger would, without an API key
+        env:
+          DEALORA_WORKBENCH_TARBALL: ${{ github.workspace }}/dealora-workbench.tar.gz
+        run: |
+          ./install.sh --no-start --yes --no-key \
+            --set "company.name=Kopi Lane Roasters" \
+            --set "company.sells=Specialty coffee beans, roasted weekly, for cafés and bakeries" \
+            --set "company.customers=Independent cafés, bakeries and hotel kitchens" \
+            --set company.region=Singapore --set boss_language=en
+      - name: She starts, and the workbench answers
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          dealora start --print
+          dealora status
+          link="$(dealora open --print | sed -n 's/^ *workbench: //p')"
+          test -n "$link"
+          curl -fsSL --noproxy '*' "$link" | grep -q '<title>Dealora'
+          home="$HOME/.dealora/hermes/profiles/dora"
+          grep -q 'Kopi Lane Roasters' "$home/SOUL.md"
+          test -f "$home/plugin-data/dealora/dealora.db"
+          # The only problem doctor may find: no API key, on purpose.
+          dealora doctor | tee doctor.txt || true
+          test "$(grep -c '✗' doctor.txt)" = 1 && grep -q 'no DeepSeek API key' doctor.txt
+      - name: Running the installer again updates in place
+        env:
+          DEALORA_WORKBENCH_TARBALL: ${{ github.workspace }}/dealora-workbench.tar.gz
+        run: |
+          ./install.sh --no-start --no-key
+          grep -q 'Kopi Lane Roasters' "$HOME/.dealora/hermes/profiles/dora/employee/company.json"
+      - name: Stop
+        if: always()
+        run: ~/.local/bin/dealora stop || true
+      - name: Logs
+        if: failure()
+        run: ~/.local/bin/dealora logs || true
+
+  docker:
+    name: Docker image
+    needs: workbench
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: workbench
+      - name: Build
+        run: |
+          mkdir -p workbench/dist && tar -xzf dealora-workbench.tar.gz -C workbench/dist
+          printf 'DEEPSEEK_API_KEY=\nDEALORA_PASSWORD=ci-password\n' > .env
+          docker compose build
+      - name: Set up a company, no questions
+        run: |
+          docker compose run --rm -T setup --yes --no-key \
+            --set "company.name=Kopi Lane Roasters" \
+            --set "company.sells=Specialty coffee beans for cafés and bakeries" \
+            --set "company.customers=Independent cafés and bakeries" \
+            --set company.region=Singapore --set boss_language=en
+      - name: She starts, and the workbench answers behind the password
+        run: |
+          docker compose up -d dealora
+          code=000
+          for _ in $(seq 1 60); do
+            code="$(curl -s -o /dev/null -w '%{http_code}' -u boss:ci-password http://127.0.0.1:9120/ || true)"
+            [ "$code" = 200 ] && break
+            sleep 3
+          done
+          test "$code" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9120/)" = 401
+          docker compose exec -T -u hermes dealora /opt/dealora/bin/dealora doctor | tee doctor.txt || true
+          grep -q 'dealora plugin linked' doctor.txt
+          grep -q 'gateway running' doctor.txt
+      - name: Logs
+        if: always()
+        run: docker compose logs --tail 200
