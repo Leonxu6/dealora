@@ -1,0 +1,7 @@
+{
+  "match": ["hong kong", "hongkong", "hksar", "hk", "香港"],
+  "defaults": {
+    "timezone": "Asia/Hong_Kong",
+    "emails": {"language": "默认用英文；对方网站只有中文的，用繁体中文。"}
+  }
+}
