@@ -406,6 +406,8 @@ def cmd_run(store: Store) -> None:
 
 
 def cmd_reply(store: Store, company_ref: str, body: str, subject: str | None) -> None:
+    if not body.strip():
+        raise SystemExit("the reply is empty: give the buyer's words, in quotes")
     company = store.get_company(company_ref)
     if not company:
         raise SystemExit(f"no company {company_ref!r}")

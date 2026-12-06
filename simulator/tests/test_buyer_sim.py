@@ -224,6 +224,18 @@ def test_an_unreachable_gateway_does_not_lose_the_reply(home, store, company):
     assert any('"webhook_failed"' in line for line in buyer_sim.LOG_PATH.read_text().splitlines())
 
 
+def test_a_reply_by_hand_needs_the_buyers_words(home, store, company, monkeypatch):
+    sent = []
+    monkeypatch.setattr(buyer_sim, "notify_hermes", lambda c, r: sent.append(r["id"]))
+    first_email(store, company)
+    with pytest.raises(SystemExit, match="empty"):
+        buyer_sim.cmd_reply(store, company["name"], "  \n", None)
+    assert sent == [] and [m["direction"] for m in store.thread(company["id"])] == ["out"]
+
+    buyer_sim.cmd_reply(store, company["name"], "Can you do Friday?", None)
+    assert len(sent) == 1 and store.get_email(sent[0])["body"] == "Can you do Friday?"
+
+
 def test_one_tick_decides_then_delivers_when_due(home, store, company, monkeypatch):
     monkeypatch.setattr(buyer_sim, "chat", lambda messages, **kw: {"name": "Mei", "role": "Owner",
                                                                    "subject": "Re: Beans", "body": "Interested."})
