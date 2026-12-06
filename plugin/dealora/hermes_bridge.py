@@ -1,7 +1,7 @@
 """Everything this plugin uses from Hermes that is NOT part of the public plugin API.
 
 Five touches, all read-only or message-sending, checked against Hermes v0.23.5 (see
-docs/backend-rework-plan.md §4.16 and §11). Re-check this one file, and re-run the probe
+docs/design-notes/backend-rework-plan.md §4.16 and §11). Re-check this one file, and re-run the probe
 plugin, before every Hermes upgrade. (discard_lost_turns() below is not one of them: it runs
 the public ``hermes sessions discard`` command.)
 

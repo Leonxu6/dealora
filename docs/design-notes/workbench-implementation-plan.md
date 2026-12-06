@@ -1,6 +1,6 @@
 # 工作台改版实施计划
 
-2026-12-04。产品层面的决定全部在 `~/sales/docs/workbench-redesign-plan.md`（你已确认）。本计划只讲怎么实施：动哪些文件、按什么顺序、每步怎么验。
+2026-12-04。产品层面的决定全部在 [workbench-redesign-plan.md](workbench-redesign-plan.md)（你已确认）。本计划只讲怎么实施：动哪些文件、按什么顺序、每步怎么验。
 
 ## Context（为什么做）
 

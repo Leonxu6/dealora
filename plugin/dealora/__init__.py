@@ -7,7 +7,7 @@
   first email, guardrails on the terminal, a daily spend cap
 - A scheduler thread in the gateway process that keeps all of it moving, plus workbench RPC
 
-Design: docs/backend-rework-plan.md.
+Design: docs/design-notes/backend-rework-plan.md.
 """
 
 from __future__ import annotations
