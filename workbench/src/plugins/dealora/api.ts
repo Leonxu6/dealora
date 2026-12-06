@@ -86,13 +86,6 @@ export const STAGE_LABEL: Record<Stage, string> = {
   closed: '结案'
 }
 
-export interface ReasoningChunk {
-  t: number
-  d: string
-  turn?: string
-  i?: number
-}
-
 export interface Overview {
   now: string
   timezone?: string

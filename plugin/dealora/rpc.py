@@ -215,12 +215,6 @@ def board(params: dict, **kwargs: Any) -> dict[str, Any]:
     }
 
 
-def reasoning(params: dict, **kwargs: Any) -> dict[str, Any]:
-    """A sub-agent's thinking is kept by Hermes in its own session; the workbench opens that
-    session directly. Kept so the old polling call gets an empty, well-formed answer."""
-    return {"offset": int(params.get("offset") or 0), "deltas": []}
-
-
 def inbox(params: dict, **kwargs: Any) -> dict[str, Any]:
     s = store()
     return {"counts": s.inbox_counts(),
@@ -414,7 +408,6 @@ METHODS = {
     "job_card": job_card,
     "board": board,
     "tasks": tasks,
-    "reasoning": reasoning,
     "inbox": inbox,
     "events": events,
     "decisions": decisions,

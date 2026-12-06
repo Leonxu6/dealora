@@ -1,23 +1,19 @@
 /**
  * The inline sub-agent card: `::task{id="t_…"}` in an assistant message renders the
- * card the employee created. While the worker runs, its reasoning streams in live
- * (recorded by the agent plugin — Hermes does not stream worker reasoning to the
- * app); a click opens the worker's full transcript beside the conversation.
+ * card the employee created; a click opens the worker's full transcript beside the
+ * conversation, where its thinking is.
  */
 
 import { cn, Codicon, DisclosureCaret, GlyphSpinner, type TranscriptDirectiveProps } from '@hermes/plugin-sdk'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 
 import {
   ago,
-  call,
-  type Card,
   cardStatusLabel,
   dur,
   epoch,
   localTime,
   openCardSession,
-  type ReasoningChunk,
   resultText,
   useCard
 } from './api'
@@ -31,63 +27,10 @@ const TONE: Record<string, string> = {
   archived: 'var(--ui-text-quaternary)'
 }
 
-/** Live reasoning of the card's latest worker session, polled while it runs. */
-function useLiveReasoning(card: Card | undefined, enabled: boolean): string {
-  const [text, setText] = useState('')
-  const session = card?.sessions[card.sessions.length - 1]
-
-  useEffect(() => {
-    if (!session || !enabled) {
-      return
-    }
-
-    // The stream position belongs to this subscription: a new session or a
-    // re-expand starts over from the top of the recorded stream.
-    let stopped = false
-    let offset = 0
-    setText('')
-
-    const tick = async () => {
-      try {
-        const res = await call<{ offset: number; deltas: ReasoningChunk[] }>('reasoning', { session, offset })
-
-        if (stopped) {
-          return
-        }
-
-        offset = res.offset
-
-        if (res.deltas.length) {
-          // Keep the tail: this is a live view, the full text lives in the transcript.
-          setText(prev => (prev + res.deltas.map(d => d.d).join('')).slice(-4000))
-        }
-      } catch {
-        // Gateway restarting or the plugin reloading: try again next tick.
-      }
-    }
-
-    void tick()
-    const timer = window.setInterval(tick, 700)
-
-    return () => {
-      stopped = true
-      window.clearInterval(timer)
-    }
-  }, [session, enabled])
-
-  return text
-}
-
 export function TaskCard({ cardId }: { cardId: string }) {
   const { data: card, isLoading } = useCard(cardId)
   const running = card?.status === 'running'
   const [open, setOpen] = useState(true)
-  const reasoning = useLiveReasoning(card, running && open)
-  const tail = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    tail.current?.scrollTo({ top: tail.current.scrollHeight })
-  }, [reasoning])
 
   if (!card) {
     return (
@@ -152,13 +95,7 @@ export function TaskCard({ cardId }: { cardId: string }) {
       {open ? (
         <div className="border-t border-(--ui-border-subtle,rgba(127,127,127,.15)) px-3 py-2 text-[0.75rem] leading-relaxed">
           {running ? (
-            reasoning ? (
-              <div className="max-h-40 overflow-y-auto whitespace-pre-wrap text-(--ui-text-tertiary)" ref={tail}>
-                {reasoning}
-              </div>
-            ) : (
-              <div className="text-(--ui-text-quaternary)">正在思考…</div>
-            )
+            <div className="text-(--ui-text-quaternary)">正在进行，点标题看完整过程。</div>
           ) : resultText(card.result) ? (
             <div className="whitespace-pre-wrap text-(--ui-text-secondary,inherit)">{resultText(card.result)}</div>
           ) : (
