@@ -2,18 +2,23 @@
 .env
 .env.*
 !.env.example
-.claude/settings.local.json
 
-# dependencies and build output
+# local tool settings
+.claude/
+
+# dependencies, caches and build output
 node_modules/
 dist/
 out/
-.next/
 __pycache__/
+*.pyc
+.pytest_cache/
 .venv/
+workbench/.build/
+workbench/dist/
 
 # OS
 .DS_Store
 
-# Hermes fork: its own git repo (branch dealora, upstream NousResearch/hermes-agent)
+# a local full checkout of the desktop app, for developing the workbench (see workbench/README.md)
 /hermes/
