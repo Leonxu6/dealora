@@ -27,7 +27,7 @@ def test_every_tool_gains_a_required_first_field():
     assert search["required"] == ["purpose", "query"]
     assert tools[1]["function"]["parameters"]["required"] == ["purpose"]
     assert tools[2]["function"]["parameters"] == {
-        "type": "object", "properties": {"purpose": purpose.PROPERTY}, "required": ["purpose"]}
+        "type": "object", "properties": {"purpose": purpose.PROPERTY["zh-hant"]}, "required": ["purpose"]}
     assert result["request"]["model"] == "m"
 
 
@@ -48,6 +48,29 @@ def test_the_same_request_always_comes_out_the_same():
     first = purpose.add_fields(copy.deepcopy(request))["request"]
     assert purpose.add_fields(copy.deepcopy(request))["request"] == first
     assert purpose.add_fields(copy.deepcopy(first)) is None        # already there: nothing to change
+
+
+def test_the_wording_follows_the_bosss_language(monkeypatch, store):
+    from dealora import core
+    monkeypatch.setattr(core, "_store", store)
+    request = {"tools": [chat_tool("web_search", {"query": {"type": "string"}}, ["query"]),
+                         chat_tool("delegate_task", {"goal": {"type": "string"}}, ["goal"])]}
+    first = purpose.add_fields(request)["request"]
+    assert first["tools"][0]["function"]["parameters"]["properties"]["purpose"] == purpose.PROPERTY["zh-hant"]
+
+    # The boss switches to English; the runtime hands over the same tool list, already offered once.
+    store.setting_set("language", "en")
+    again = purpose.add_fields(first)["request"]
+    search, dispatch = (tool["function"]["parameters"] for tool in again["tools"])
+    assert search["properties"]["purpose"] == purpose.PROPERTY["en"]
+    assert search["properties"]["purpose"]["description"].startswith("Required, and first.")
+    assert list(search["properties"]) == ["purpose", "query"] and search["required"] == ["purpose", "query"]
+    assert dispatch["properties"]["title"] == purpose.DISPATCH_PROPERTIES["en"]["title"]
+    assert list(dispatch["properties"]) == ["purpose", "title", "company", "goal"]
+    assert dispatch["required"] == ["purpose", "title", "company", "goal"]
+    assert not purpose._own & {"web_search", "delegate_task"}       # still ours: still taken off
+    assert purpose.add_fields(again) is None
+    assert purpose.strip_fields("web_search", {"purpose": "Check the opening hours", "query": "q"})["args"] == {"query": "q"}
 
 
 def test_plumbing_and_requests_without_tools_are_left_alone():
