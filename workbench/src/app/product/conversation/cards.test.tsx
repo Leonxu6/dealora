@@ -8,11 +8,15 @@ import type * as I18n from '@/i18n'
 
 import type { Decision, JobSummary, Report } from '../api'
 import { $detailStack } from '../detail/store'
+import { setEmployeeTimeZone } from '../format'
 import { zhHant as text } from '../messages/zh-hant'
 
 import { DecisionDirective, JobDirective, ReportDirective } from './cards'
 
 const stored: { card?: JobSummary; decision?: Decision; job?: JobSummary | null; report?: Report } = {}
+
+// The records in these tests were kept on a Hong Kong clock.
+setEmployeeTimeZone('Asia/Hong_Kong')
 
 vi.mock('../api', () => ({
   useDecision: () => ({ data: stored.decision, isError: !stored.decision }),

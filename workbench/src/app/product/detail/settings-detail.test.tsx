@@ -19,7 +19,7 @@ const order: string[] = []
 
 const state: { locale: string; settings: ProductSettings; failSave: boolean } = {
   locale: 'zh-hant',
-  settings: { language: 'zh-hant', languages: ['zh-hant', 'zh', 'en'], review_time: '18:00' },
+  settings: { language: 'zh-hant', languages: ['zh-hant', 'zh', 'en'], review_time: '18:00', timezone: 'Asia/Hong_Kong' },
   failSave: false
 }
 
@@ -61,7 +61,7 @@ afterEach(() => {
   save.mockClear()
   setLocale.mockClear()
   state.locale = 'zh-hant'
-  state.settings = { language: 'zh-hant', languages: ['zh-hant', 'zh', 'en'], review_time: '18:00' }
+  state.settings = { language: 'zh-hant', languages: ['zh-hant', 'zh', 'en'], review_time: '18:00', timezone: 'Asia/Hong_Kong' }
   state.failSave = false
   window.localStorage.clear()
   $detailStack.set([])

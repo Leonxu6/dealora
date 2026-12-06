@@ -15,7 +15,7 @@ import {
   cardStatusLabel,
   dur,
   epoch,
-  hk,
+  localTime,
   openCardSession,
   type ReasoningChunk,
   resultText,
@@ -103,7 +103,7 @@ export function TaskCard({ cardId }: { cardId: string }) {
     status === 'running'
       ? `已进行 ${ago(card.started_at)}`
       : status === 'scheduled' && card.start_at
-        ? `${hk(card.start_at)} 开始`
+        ? `${localTime(card.start_at)} 开始`
         : status === 'done' && card.started_at && card.completed_at
           ? `用时 ${dur(epoch(card.completed_at) - epoch(card.started_at))}`
           : ''

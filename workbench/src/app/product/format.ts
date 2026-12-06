@@ -1,19 +1,89 @@
-// Times and durations the way the product shows them: the employee works on
-// Hong Kong time, so every clock here is Hong Kong time whatever the viewer's
-// own time zone.
+// Times and durations the way the product shows them. The employee keeps her
+// records on her company's clock (the time zone set when she was hired), so every
+// clock here is on that zone whatever the viewer's own: "09:30" means the same to
+// the boss, to her and to the customer.
 
 import { fill, type ProductText } from './messages'
 
-const HK = 'Asia/Hong_Kong'
+const SAVED_ZONE = 'dealora.timezone'
 
-const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: HK, year: 'numeric', month: '2-digit', day: '2-digit' })
+function zoneOk(zone: unknown): zone is string {
+  if (typeof zone !== 'string' || !zone) {
+    return false
+  }
 
-const clockFormat = new Intl.DateTimeFormat('en-GB', {
-  timeZone: HK,
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false
-})
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone })
+
+    return true
+  } catch {
+    return false
+  }
+}
+
+function savedZone(): null | string {
+  try {
+    const zone = globalThis.localStorage?.getItem(SAVED_ZONE)
+
+    return zoneOk(zone) ? zone : null
+  } catch {
+    return null
+  }
+}
+
+let zone = savedZone() ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+let dayFormat = dayFormatter(zone)
+let clockFormat = clockFormatter(zone)
+
+function dayFormatter(timeZone: string) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
+}
+
+function clockFormatter(timeZone: string) {
+  return new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false })
+}
+
+/** The employee's time zone (IANA), as her side reported it last. */
+export function employeeTimeZone(): string {
+  return zone
+}
+
+/** Put every clock in the product on the employee's time zone. Her side reports it with the
+ *  board and the settings; it is kept for the next start, so times are right from the first frame. */
+export function setEmployeeTimeZone(next: unknown): void {
+  if (!zoneOk(next) || next === zone) {
+    return
+  }
+
+  zone = next
+  dayFormat = dayFormatter(next)
+  clockFormat = clockFormatter(next)
+
+  try {
+    globalThis.localStorage?.setItem(SAVED_ZONE, next)
+  } catch {
+    // private mode: the zone is still right for this visit
+  }
+}
+
+/** The zone the way the boss reads it in her language: 「香港時間」「Singapore Time」 */
+export function zoneName(locale: string, timeZone: string = zone): string {
+  for (const style of ['longGeneric', 'long'] as const) {
+    try {
+      const part = new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: style })
+        .formatToParts(new Date())
+        .find(piece => piece.type === 'timeZoneName')
+
+      if (part?.value) {
+        return part.value
+      }
+    } catch {
+      // an engine without this style: try the next one
+    }
+  }
+
+  return timeZone
+}
 
 function parse(value?: null | string): Date | null {
   if (!value) {
@@ -25,34 +95,41 @@ function parse(value?: null | string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
-/** Whole Hong Kong calendar days from `now` to `date` (negative = in the past). */
+/** Whole calendar days on the employee's clock from `now` to `date` (negative = in the past). */
 function dayOffset(date: Date, now: Date): number {
   const [a, b] = [dayFormat.format(date), dayFormat.format(now)].map(day => Date.parse(`${day}T00:00:00Z`))
 
   return Math.round((a - b) / 86_400_000)
 }
 
-/** The Hong Kong clock time alone: 「14:05」 */
+/** The clock time alone, on the employee's clock: 「14:05」 */
 export function clock(value?: null | string): string {
   const date = parse(value)
 
   return date ? clockFormat.format(date) : ''
 }
 
-/** The Hong Kong calendar day, as the log names days: 「2026-12-04」 */
-export function hongKongDay(date: Date = new Date()): string {
+/** The calendar day on the employee's clock, as the log names days: 「2026-12-04」 */
+export function employeeDay(date: Date = new Date()): string {
   return dayFormat.format(date)
+}
+
+/** The day before a calendar day: 「2026-12-04」 → 「2026-12-03」 */
+function dayBefore(day: string): string {
+  const [year, month, date] = day.split('-').map(Number)
+
+  return new Date(Date.UTC(year, month - 1, date - 1)).toISOString().slice(0, 10)
 }
 
 /** A day of the log in words: 「今日」「昨日」「12月3日」 */
 export function dayName(text: ProductText, day: string, now: Date = new Date()): string {
-  const today = hongKongDay(now)
+  const today = employeeDay(now)
 
   if (day === today) {
     return text.log.today
   }
 
-  if (day === hongKongDay(new Date(Date.parse(`${today}T12:00:00+08:00`) - 86_400_000))) {
+  if (day === dayBefore(today)) {
     return text.log.yesterday
   }
 

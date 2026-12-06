@@ -3,7 +3,7 @@
 
 import { cn } from '@/lib/utils'
 
-import { clock, hongKongDay, when } from '../format'
+import { clock, employeeDay, when } from '../format'
 import { useProductText } from '../messages'
 
 export function ProductMessageTime({ className, seconds }: { className?: string; seconds: number }) {
@@ -21,7 +21,7 @@ export function ProductMessageTime({ className, seconds }: { className?: string;
       dateTime={iso}
       title={when(text, iso, now)}
     >
-      {hongKongDay(date) === hongKongDay(now) ? clock(iso) : when(text, iso, now)}
+      {employeeDay(date) === employeeDay(now) ? clock(iso) : when(text, iso, now)}
     </time>
   )
 }

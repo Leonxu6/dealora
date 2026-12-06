@@ -11,7 +11,7 @@ import { isProductLocale, PRODUCT_LOCALES, type ProductLocale, saveProductLocale
 import { ChevronRight, FileText } from '@/lib/icons'
 
 import { useMaterials, useSaveSettings, useSettings } from '../api'
-import { when } from '../format'
+import { when, zoneName } from '../format'
 import { fill, useProductText } from '../messages'
 import { META_CLASS, PanelRow, Quiet, useNow } from '../parts'
 
@@ -96,6 +96,7 @@ function LanguageSection() {
 
 function ReviewSection() {
   const text = useProductText()
+  const { locale } = useI18n()
   const { data: settings } = useSettings()
   const save = useSaveSettings()
   const [state, run] = useSaving()
@@ -122,7 +123,7 @@ function ReviewSection() {
           </SelectContent>
         </Select>
       ) : null}
-      <Hint>{text.settings.reviewHint}</Hint>
+      <Hint>{fill(text.settings.reviewHint, { zone: zoneName(locale) })}</Hint>
       <SavingNote state={state} />
     </DetailSection>
   )
@@ -157,12 +158,13 @@ function MaterialsSection() {
 
 function AboutSection() {
   const text = useProductText()
+  const { locale } = useI18n()
 
   return (
     <DetailSection title={text.settings.about}>
       <p className="text-[0.8125rem] font-medium text-(--ui-text-primary)">{text.settings.product}</p>
       <Hint>{text.settings.productHint}</Hint>
-      <Hint>{text.settings.timeZone}</Hint>
+      <Hint>{fill(text.settings.timeZone, { zone: zoneName(locale) })}</Hint>
     </DetailSection>
   )
 }

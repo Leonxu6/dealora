@@ -119,7 +119,7 @@ export const zhHant = {
     language: '語言',
     languageHint: '介面和 Dora 對你說話都會用這種語言。',
     review: '每日匯報時間',
-    reviewHint: 'Dora 每天在這個時間（香港時間）寫好當天的總結。',
+    reviewHint: 'Dora 每天在這個時間（{zone}）寫好當天的總結。',
     materials: '公司和產品資料',
     materialsHint: 'Dora 工作時參考的資料，在這裡只能查看。',
     noMaterials: '還沒有資料。',
@@ -127,7 +127,7 @@ export const zhHant = {
     about: '關於',
     product: 'Dealora 數碼員工',
     productHint: 'Dora 是你的業務開發員工：尋找客戶、調研、寫信跟進，重要的事向你請示。',
-    timeZone: '時間均以香港時間顯示。',
+    timeZone: '時間均以{zone}顯示，也就是 Dora 所在公司的時間。',
     saving: '正在儲存',
     failed: '儲存不成功，請再試一次。'
   },

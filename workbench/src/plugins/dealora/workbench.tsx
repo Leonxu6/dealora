@@ -16,7 +16,7 @@ import {
   type Email,
   EMPLOYEE_PROFILE,
   epoch,
-  hk,
+  localTime,
   openCardSession,
   type Stage,
   STAGE_LABEL,
@@ -124,7 +124,7 @@ function CardRow({ card }: { card: Card }) {
     card.status === 'running'
       ? `${ago(card.started_at)}`
       : card.status === 'scheduled'
-        ? `${hk(card.start_at)} 开始`
+        ? `${localTime(card.start_at)} 开始`
         : card.status === 'done'
           ? ago(card.completed_at) + '前'
           : ''
@@ -232,7 +232,7 @@ function CompanyDetail({ slug, onBack }: { slug: string; onBack: () => void }) {
           {field('需求', c.need)}
           {field('依据', c.evidence)}
           {field('联系人', [c.contact_name, c.contact_role, c.contact_email].filter(Boolean).join(' · ') || null)}
-          {field('下一步', c.next_action ? `${c.next_action}${c.next_action_at ? `（${hk(c.next_action_at)}）` : ''}` : null)}
+          {field('下一步', c.next_action ? `${c.next_action}${c.next_action_at ? `（${localTime(c.next_action_at)}）` : ''}` : null)}
           {field('结案原因', c.close_reason)}
           {c.do_not_contact ? field('注意', '对方要求不再联系') : null}
         </div>
@@ -249,7 +249,7 @@ function CompanyDetail({ slug, onBack }: { slug: string; onBack: () => void }) {
       <Section title="经过">
         {data.history.slice(0, 30).map(ev => (
           <div className="flex gap-2 px-1 text-[0.6875rem]" key={ev.id}>
-            <span className={cn('w-24 shrink-0 tabular-nums', faint)}>{hk(ev.ts)}</span>
+            <span className={cn('w-24 shrink-0 tabular-nums', faint)}>{localTime(ev.ts)}</span>
             <span className={cn('min-w-0 break-words', muted)}>{describeEvent(ev.kind, ev.detail)}</span>
           </div>
         ))}
@@ -329,7 +329,7 @@ function ProspectsTab() {
               {c.next_action ? (
                 <span className={cn('block truncate text-[0.6875rem]', faint)}>
                   下一步：{c.next_action}
-                  {c.next_action_at ? `（${hk(c.next_action_at)}）` : ''}
+                  {c.next_action_at ? `（${localTime(c.next_action_at)}）` : ''}
                 </span>
               ) : null}
             </span>
@@ -356,7 +356,7 @@ function EmailItem({ email }: { email: Email }) {
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
           <span className="truncate font-medium">{email.subject}</span>
-          <span className={cn('ml-auto shrink-0 text-[0.6875rem] tabular-nums', faint)}>{hk(email.created_at)}</span>
+          <span className={cn('ml-auto shrink-0 text-[0.6875rem] tabular-nums', faint)}>{localTime(email.created_at)}</span>
         </span>
         <span className={cn('block text-[0.6875rem]', faint)}>
           {email.direction === 'in' ? `来自 ${email.from_addr}` : `发给 ${email.to_addr}`}
@@ -457,7 +457,7 @@ function EmailTab() {
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline gap-2">
                 <span className="truncate font-medium">{t.name}</span>
-                <span className={cn('ml-auto shrink-0 text-[0.6875rem] tabular-nums', faint)}>{hk(last.created_at)}</span>
+                <span className={cn('ml-auto shrink-0 text-[0.6875rem] tabular-nums', faint)}>{localTime(last.created_at)}</span>
               </span>
               <span className={cn('block truncate text-[0.75rem]', muted)}>
                 {last.direction === 'in' ? '↓ ' : '↑ '}

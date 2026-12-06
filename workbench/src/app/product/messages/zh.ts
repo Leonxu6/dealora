@@ -119,7 +119,7 @@ export const zh: ProductText = {
     language: '语言',
     languageHint: '界面和 Dora 对你说话都会用这种语言。',
     review: '每日汇报时间',
-    reviewHint: 'Dora 每天在这个时间（香港时间）写好当天的总结。',
+    reviewHint: 'Dora 每天在这个时间（{zone}）写好当天的总结。',
     materials: '公司和产品资料',
     materialsHint: 'Dora 工作时参考的资料，在这里只能查看。',
     noMaterials: '还没有资料。',
@@ -127,7 +127,7 @@ export const zh: ProductText = {
     about: '关于',
     product: 'Dealora 数字员工',
     productHint: 'Dora 是你的业务开发员工：寻找客户、调研、写信跟进，重要的事向你请示。',
-    timeZone: '时间均以香港时间显示。',
+    timeZone: '时间均以{zone}显示，也就是 Dora 所在公司的时间。',
     saving: '正在保存',
     failed: '保存没有成功，请再试一次。'
   },

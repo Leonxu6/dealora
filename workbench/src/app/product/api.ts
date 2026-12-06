@@ -6,6 +6,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { call, type Company, type Email, EMPLOYEE_PROFILE, employeeRoute, type Stage } from '@/plugins/dealora/api'
 
+import { setEmployeeTimeZone } from './format'
+
 export { call, type Company, type Email, EMPLOYEE_PROFILE, employeeRoute, type Stage }
 
 export const PRODUCT_STAGES = [
@@ -98,6 +100,8 @@ export interface BossQuestion {
 
 export interface Board {
   now: string
+  /** The employee's time zone (IANA): every time she stores is on it. */
+  timezone: string
   employee: string
   alive: boolean
   doing: { origin: string; event_kind: null | string; since: string } | null
@@ -199,6 +203,7 @@ export interface ProductSettings {
   language: string
   languages: string[]
   review_time: string
+  timezone: string
 }
 
 export interface Material {
@@ -212,8 +217,15 @@ const key = (...parts: unknown[]) => ['dealora-product', EMPLOYEE_PROFILE, ...pa
 
 // The employee works in the gateway, away from this window, and nothing pushes
 // her data here: each view refreshes on a short timer while it is mounted.
+/** Answers that carry the employee's time zone put the product's clocks on it as they arrive. */
+function withZone<T extends { timezone?: string }>(answer: T): T {
+  setEmployeeTimeZone(answer.timezone)
+
+  return answer
+}
+
 export const useBoard = () =>
-  useQuery({ queryKey: key('board'), queryFn: () => call<Board>('board'), refetchInterval: 4_000, retry: false })
+  useQuery({ queryKey: key('board'), queryFn: () => call<Board>('board').then(withZone), refetchInterval: 4_000, retry: false })
 
 export const useCustomers = (enabled = true) =>
   useQuery({
@@ -290,7 +302,11 @@ export const useDayLog = (day: null | string) =>
 // The settings live on the employee's side (she reads the language too); a
 // slow refresh picks up a change made somewhere other than this window.
 export const useSettings = () =>
-  useQuery({ queryKey: key('settings'), queryFn: () => call<ProductSettings>('settings'), refetchInterval: 60_000 })
+  useQuery({
+    queryKey: key('settings'),
+    queryFn: () => call<ProductSettings>('settings').then(withZone),
+    refetchInterval: 60_000
+  })
 
 /** Change a setting; the stored settings come back and replace the cached ones. */
 export function useSaveSettings(): (patch: Partial<Pick<ProductSettings, 'language' | 'review_time'>>) => Promise<ProductSettings> {

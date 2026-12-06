@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { Board, JobSummary } from './api'
 import { bossWords, eventLabel, resultJobId, systemEventId } from './conversation/events'
-import { boundedLinks, isPast, pageLabel, since, span, when } from './format'
+import { boundedLinks, employeeDay, isPast, pageLabel, setEmployeeTimeZone, since, span, when, zoneName } from './format'
 import {
   byUrgency,
   doingLabel,
@@ -35,6 +35,7 @@ const job = (over: Partial<JobSummary> = {}): JobSummary => ({
 
 const board = (over: Partial<Board> = {}): Board => ({
   now: '2026-12-04T10:00:00+08:00',
+  timezone: 'Asia/Hong_Kong',
   employee: 'dora',
   alive: true,
   doing: null,
@@ -186,17 +187,29 @@ describe('labels', () => {
 describe('times', () => {
   const now = new Date('2026-12-04T15:30:00+08:00')
 
-  it('reads a time against today, on Hong Kong time', () => {
+  beforeEach(() => setEmployeeTimeZone('Asia/Hong_Kong'))
+  afterEach(() => setEmployeeTimeZone('Asia/Hong_Kong'))
+
+  it('reads a time against today, on the employee\'s clock', () => {
     expect(when(text, '2026-12-04T14:05:00+08:00', now)).toBe('今日 14:05')
     expect(when(text, '2026-12-03T23:55:00+08:00', now)).toBe('昨日 23:55')
     expect(when(text, '2026-12-05T09:30:00+08:00', now)).toBe('明日 09:30')
     expect(when(text, '2026-11-29T08:00:00+08:00', now)).toBe('11月29日 08:00')
     expect(when(text, '2025-12-31T08:00:00+08:00', now)).toBe('2025年12月31日 08:00')
-    // Stored in another offset, still shown as Hong Kong time.
+    // Stored in another offset, still shown on her clock.
     expect(when(text, '2026-12-04T03:42:50-08:00', now)).toBe('今日 19:42')
     expect(when(en, '2026-12-03T23:55:00+08:00', now)).toBe('Yesterday 23:55')
     expect(when(text, null, now)).toBe('')
     expect(when(text, 'not a time', now)).toBe('')
+  })
+
+  it('follows the employee to another time zone', () => {
+    setEmployeeTimeZone('America/New_York')
+    expect(when(text, '2026-12-04T14:05:00+08:00', now)).toBe('今日 01:05')
+    expect(employeeDay(new Date('2026-12-04T03:00:00+08:00'))).toBe('2026-12-03')
+    expect(zoneName('en', 'Asia/Singapore')).toMatch(/Singapore/)
+    setEmployeeTimeZone('Mars/Olympus_Mons')
+    expect(when(text, '2026-12-04T14:05:00+08:00', now)).toBe('今日 01:05')
   })
 
   it('gives a length of time in its largest whole unit', () => {

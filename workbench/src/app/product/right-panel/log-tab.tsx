@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 
 import { type DayLog, type DayLogEntry, useDayLog } from '../api'
 import { openDetail } from '../detail/store'
-import { clock, dayName, hongKongDay } from '../format'
+import { clock, dayName, employeeDay } from '../format'
 import { jobState, jobTitle } from '../labels'
 import { fill, label, type ProductText, useProductText } from '../messages'
 import { GroupTitle, META_CLASS, PanelRow, Quiet, useNow } from '../parts'
@@ -208,7 +208,7 @@ export function LogTab() {
             aria-label={text.log.next}
             disabled={!log.next}
             // Walking forward onto today goes back to following today (and its refresh).
-            onClick={() => setDay(log.next === hongKongDay(now) ? null : log.next)}
+            onClick={() => setDay(log.next === employeeDay(now) ? null : log.next)}
             size="icon-sm"
             variant="ghost"
           >

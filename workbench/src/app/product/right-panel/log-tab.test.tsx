@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The log tab: one Hong Kong day as numbers, her summary and a timed line for
+// The log tab: one day on her clock as numbers, her summary and a timed line for
 // each thing that happened, worded with the conversation's own labels; each
 // line opens what it is about, and the arrows walk from day to day.
 import { cleanup, fireEvent, render } from '@testing-library/react'
@@ -9,12 +9,16 @@ import type * as I18n from '@/i18n'
 
 import type { DayLog, JobSummary } from '../api'
 import { $detailStack } from '../detail/store'
+import { setEmployeeTimeZone } from '../format'
 import { zhHant as text } from '../messages/zh-hant'
 
 import { LogTab } from './log-tab'
 
 const asked: (null | string)[] = []
 let shown: DayLog | undefined
+
+// The records in these tests were kept on a Hong Kong clock.
+setEmployeeTimeZone('Asia/Hong_Kong')
 
 vi.mock('../api', () => ({
   useDayLog: (day: null | string) => {

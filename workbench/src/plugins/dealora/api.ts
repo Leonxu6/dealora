@@ -86,8 +86,16 @@ export const STAGE_LABEL: Record<Stage, string> = {
   closed: '结案'
 }
 
+export interface ReasoningChunk {
+  t: number
+  d: string
+  turn?: string
+  i?: number
+}
+
 export interface Overview {
   now: string
+  timezone?: string
   prospects: Record<Stage, number>
   today: {
     companies_found: number
@@ -180,13 +188,6 @@ export interface Card {
   sessions: string[]
 }
 
-export interface ReasoningChunk {
-  t: number
-  d: string
-  turn?: string
-  i?: number
-}
-
 export interface EmployeeContext {
   soul: string | null
   memory: string | null
@@ -204,7 +205,32 @@ const key = (...parts: unknown[]) => ['dealora', EMPLOYEE_PROFILE, ...parts]
 // Polling keeps phase 1 simple: the employee works in background processes the
 // renderer has no socket to, so the workbench refreshes on a short timer.
 export const useOverview = () =>
-  useQuery({ queryKey: key('overview'), queryFn: () => call<Overview>('overview'), refetchInterval: 5_000 })
+  useQuery({
+    queryKey: key('overview'),
+    queryFn: () =>
+      call<Overview>('overview').then(overview => {
+        zone = overview.timezone || zone
+
+        return overview
+      }),
+    refetchInterval: 5_000
+  })
+
+// The employee's time zone: the overview reports it, and the product shell keeps the last one
+// it saw under this key. Without either, times show on the viewer's own clock.
+let zone: string | undefined
+
+function employeeZone(): string | undefined {
+  if (zone) {
+    return zone
+  }
+
+  try {
+    return globalThis.localStorage?.getItem('dealora.timezone') ?? undefined
+  } catch {
+    return undefined
+  }
+}
 
 export const useTasks = () =>
   useQuery({
@@ -287,7 +313,8 @@ export const cardStatusLabel: Record<string, string> = {
   scheduled: '定时'
 }
 
-export function hk(iso?: string | null): string {
+/** A stored time on the employee's clock: 「12/4 09:30」 */
+export function localTime(iso?: string | null): string {
   if (!iso) {
     return ''
   }
@@ -299,7 +326,7 @@ export function hk(iso?: string | null): string {
   }
 
   return d.toLocaleString('zh-CN', {
-    timeZone: 'Asia/Hong_Kong',
+    timeZone: employeeZone(),
     month: 'numeric',
     day: 'numeric',
     hour: '2-digit',

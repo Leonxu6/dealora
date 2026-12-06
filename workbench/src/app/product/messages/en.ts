@@ -119,7 +119,7 @@ export const en: ProductText = {
     language: 'Language',
     languageHint: 'The workbench and Dora both use this language with you.',
     review: 'Daily report time',
-    reviewHint: "Dora writes the day's summary at this time (Hong Kong time) every day.",
+    reviewHint: "Dora writes the day's summary at this time ({zone}) every day.",
     materials: 'Company and product materials',
     materialsHint: 'What Dora works from. View only here.',
     noMaterials: 'No materials yet.',
@@ -127,7 +127,7 @@ export const en: ProductText = {
     about: 'About',
     product: 'Dealora digital employee',
     productHint: 'Dora is your business development employee: she finds customers, researches them, writes and follows up, and asks you about what matters.',
-    timeZone: 'All times are Hong Kong time.',
+    timeZone: "All times are {zone}, the time where Dora's company is.",
     saving: 'Saving',
     failed: 'Could not save. Please try again.'
   },
