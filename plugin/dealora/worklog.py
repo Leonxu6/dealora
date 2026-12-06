@@ -108,7 +108,7 @@ def state_summary(store: Store, now: datetime, spend: dict[str, Any], *, max_wor
 
     spent = f"今日花费：¥{spend.get('spent_cny', 0):.2f} / ¥{spend.get('cap_cny', 0):g}"
     if spend.get("capped"):
-        spent += "（今日已到上限：只处理客户回信和老板的话，不能再派子 agent，明天 0 点恢复）"
+        spent += "（今日已到上限：只处理客户回信、老板的话和每日复盘，不能再派子 agent，明天 0 点恢复）"
     lines.append(spent)
     if desk:
         # The session's working directory is not the desk, so relative paths would land elsewhere.

@@ -400,7 +400,7 @@ def test_no_idle_event_while_a_sub_agent_runs(engine, store, clock):
     assert store.inbox_last("idle") is None
 
 
-def test_spend_cap_lets_only_replies_through_until_the_next_day(engine, store, bridge, clock):
+def test_spend_cap_lets_only_replies_and_the_daily_review_through_until_the_next_day(engine, store, bridge, clock):
     engine.tick()                                          # first reading of the day is the baseline
     bridge.cost = 2.0                                      # USD → ¥14.4, over the ¥10 cap
     clock.advance(minutes=2)
@@ -412,10 +412,16 @@ def test_spend_cap_lets_only_replies_through_until_the_next_day(engine, store, b
     bridge.finish()
     engine.tick()
     assert kinds_fed(bridge) == ["客户回信"]                # routine work stays queued at the cap
+    inbox.add(store, "daily_review", "每日复盘", "复盘", dedupe_key="review:today")
+    engine.tick()
+    assert kinds_fed(bridge) == ["客户回信", "每日复盘"]      # the day still ends with its report
+    bridge.finish()
+    engine.tick()
+    assert kinds_fed(bridge) == ["客户回信", "每日复盘"]
     clock.advance(minutes=24 * 60)
     engine.tick()
     assert not engine.spend_state()["capped"]              # a new day starts from a new baseline
-    assert kinds_fed(bridge) == ["客户回信", "客户不够"]
+    assert kinds_fed(bridge) == ["客户回信", "每日复盘", "客户不够"]
 
 
 def test_company_without_next_step_is_raised_twice_then_goes_to_the_boss(engine, store, bridge, company, clock):

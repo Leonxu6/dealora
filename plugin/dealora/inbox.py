@@ -37,6 +37,9 @@ URGENT = ("steer_resume", "boss_followup", "onboarding", "reply")
 ROUTINE = tuple(kind for kind in KINDS if kind not in URGENT)
 # The only kinds still fed once the daily spend cap is reached.
 AT_CAP = ("steer_resume", "boss_followup", "reply")
+# Also fed at the cap, once she is idle: the day's review, one a day, so a day that hit the cap
+# still ends with a daily report (it reads the records and plans; it hands out no work).
+AT_CAP_WHEN_IDLE = ("daily_review",)
 
 HEADER_NOTE = "系统送达，不是老板的话"
 STEER_MARK = "[OUT-OF-BAND USER MESSAGE"       # how Hermes writes a boss interjection into the turn

@@ -324,8 +324,8 @@ class Engine:
         if self.store.inbox_in_flight():
             return None
         event = self.store.inbox_next(kinds=inbox.AT_CAP if capped else inbox.URGENT)
-        if event is None and not capped and not self.main_busy():
-            event = self.store.inbox_next(kinds=inbox.ROUTINE)
+        if event is None and not self.main_busy():
+            event = self.store.inbox_next(kinds=inbox.AT_CAP_WHEN_IDLE if capped else inbox.ROUTINE)
         if event is None:
             return None
         if self._overtaken(event):
