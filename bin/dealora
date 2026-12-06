@@ -7,7 +7,10 @@
 #   dealora status                                   what she did today, what she spent, what waits for you
 #   dealora logs [-f]                                the gateway's and the simulated buyers' logs
 #   dealora stop                                     stop her
+#   dealora restart                                  stop her and start her again (after a settings change)
 #   dealora doctor                                   check the installation, step by step
+#   dealora hermes ARGS...                           the agent runtime's own command, for this installation
+#                                                    (e.g. dealora hermes -p dora config set ...)
 #   dealora uninstall                                remove what install.sh put in ~/.dealora
 #
 # Options before the command:
@@ -33,7 +36,7 @@ ok() { printf '  \033[32m✓\033[0m %s\n' "$*"; }
 bad() { printf '  \033[31m✗\033[0m %s\n' "$*"; PROBLEMS=$((PROBLEMS + 1)); }
 warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
 die() { printf '\033[31m✗\033[0m %s\n' "$*" >&2; exit 1; }
-usage() { sed -n '2,20p' "$self" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,22p' "$self" | sed 's/^# \{0,1\}//'; }
 
 # Settings install.sh recorded: KEY=VALUE lines, read as text (never run).
 conf_get() { [ -f "$CONF" ] && sed -n "s/^$1=//p" "$CONF" | tail -n 1 || true; }
@@ -99,7 +102,7 @@ cmd_setup() {
     mkdir -p "$DEALORA_HOME" && printf 'HERMES_HOME=%s\nPROFILE=%s\n' "$ROOT" "$PROFILE" > "$CONF"
   fi
   if running; then
-    say "she is running: restart her (dealora stop && dealora start) for the new settings to take effect"
+    say "she is running: dealora restart, for the new settings to take effect"
   else
     say "next: dealora start"
   fi
@@ -280,6 +283,7 @@ case "$COMMAND" in
   status) cmd_status ;;
   logs) cmd_logs "$@" ;;
   doctor) cmd_doctor ;;
+  hermes) need_hermes; exec "$HERMES" "$@" ;;
   uninstall) cmd_uninstall "$@" ;;
   *) echo "unknown command: $COMMAND" >&2; usage; exit 2 ;;
 esac
