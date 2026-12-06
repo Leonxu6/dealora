@@ -211,8 +211,9 @@ def test_a_job_shows_the_title_she_gave_it_why_it_stopped_and_what_it_is_doing(p
     purpose.strip_fields("web_search", {"purpose": "查 Acme 有沒有招聘銷售", "query": "q"}, session_id="s_live",
                          tool_call_id="c-live")
     running = jobview.summary(plugin.work_order_get(order["id"]))
-    assert (running["title"], running["titled"], running["doing"], running["reason"]) == \
+    assert (running["title"], running["titled"], running["doing"]["purpose"], running["reason"]) == \
         ("調研 Acme", True, "查 Acme 有沒有招聘銷售", None)
+    assert running["doing"]["at"].endswith("+08:00")
 
     stopped = plugin.work_order_update(order["id"], status="failed", reason="stopped_early", note="子 agent 没有正常结束（timeout）")
     assert jobview.summary(stopped)["reason"] == "stopped_early" and jobview.summary(stopped)["doing"] is None

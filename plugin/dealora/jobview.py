@@ -91,7 +91,8 @@ def summary(order: dict[str, Any]) -> dict[str, Any]:
     doing = purpose.latest(order.get("child_session")) if order.get("status") == "running" else None
     return {"id": order["id"], "title": order.get("title") or plain_title(order.get("goal")),
             "titled": bool(order.get("title")), "skill": order.get("skill"),
-            "status": order["status"], "reason": reason_code(order), "doing": doing["purpose"] if doing else None,
+            "status": order["status"], "reason": reason_code(order),
+            "doing": {"at": doing["at"], "purpose": doing["purpose"]} if doing else None,
             "company": company_ref(order), "created_at": order["created_at"],
             "finished_at": order.get("finished_at"), "duration_ms": order.get("duration_ms"),
             "note": order.get("note")}

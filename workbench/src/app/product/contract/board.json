@@ -1,0 +1,113 @@
+{
+  "now": "2026-12-04T10:00+08:00",
+  "timezone": "Asia/Hong_Kong",
+  "employee": "dora",
+  "alive": false,
+  "doing": {
+    "origin": "boss",
+    "event_kind": null,
+    "since": "2026-12-04T10:00:00+08:00"
+  },
+  "capped": false,
+  "today": {
+    "companies_found": 1,
+    "researched": 0,
+    "emails_first": 0,
+    "emails_follow_up": 0,
+    "replies": 0,
+    "demos": 0
+  },
+  "unhandled_emails": 0,
+  "decisions": [
+    {
+      "id": 1,
+      "title": "Offer Acme a trial month?",
+      "detail": "They asked about price before a call.",
+      "company_id": 1,
+      "options": [
+        "Offer a trial month",
+        "Quote the list price"
+      ],
+      "status": "pending",
+      "answer": null,
+      "source": "dora",
+      "created_at": "2026-12-04T10:00:00+08:00",
+      "resolved_at": null,
+      "recommendation": "A trial month",
+      "deadline": "2026-12-05T12:00:00+08:00",
+      "default_action": "Answer without a number",
+      "expired_event": null,
+      "company_name": "Acme Trading Ltd",
+      "company_slug": "acme-trading-ltd"
+    }
+  ],
+  "boss_questions": [
+    {
+      "id": 1,
+      "question": "How many first emails went out this week?",
+      "context": null,
+      "status": "open",
+      "source": "tool",
+      "inbox_id": null,
+      "turn_id": null,
+      "created_at": "2026-12-04T10:00:00+08:00",
+      "answered_at": null
+    }
+  ],
+  "running": [
+    {
+      "id": "t_958d3bff",
+      "title": "Research Acme Trading",
+      "titled": true,
+      "skill": "research-company",
+      "status": "running",
+      "reason": null,
+      "doing": {
+        "at": "2026-12-04T10:00:00+08:00",
+        "purpose": "Check whether Acme is hiring salespeople"
+      },
+      "company": {
+        "id": 1,
+        "name": "Acme Trading Ltd",
+        "slug": "acme-trading-ltd"
+      },
+      "created_at": "2026-12-04T10:00:00+08:00",
+      "finished_at": null,
+      "duration_ms": null,
+      "note": null
+    }
+  ],
+  "upcoming": [
+    {
+      "id": 1,
+      "title": "Follow up with Acme Trading",
+      "note": "No reply to the first email yet",
+      "kind": "follow_up",
+      "due_at": "2026-12-08T09:30:00+08:00",
+      "status": "open",
+      "recur": null,
+      "skill": "follow-up",
+      "company": {
+        "id": 1,
+        "name": "Acme Trading Ltd",
+        "slug": "acme-trading-ltd"
+      }
+    }
+  ],
+  "recent": [
+    {
+      "id": "t_ae79c135",
+      "title": "Find 8 more coffee roasters",
+      "titled": true,
+      "skill": "find-companies",
+      "status": "done",
+      "reason": null,
+      "doing": null,
+      "company": null,
+      "created_at": "2026-12-04T10:00:00+08:00",
+      "finished_at": "2026-12-04T09:40:00+08:00",
+      "duration_ms": 1500000,
+      "note": "8 companies added"
+    }
+  ]
+}
