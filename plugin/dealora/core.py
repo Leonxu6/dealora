@@ -26,7 +26,7 @@ DEFAULTS: dict[str, Any] = {
     "follow_up_hours": 72,
     "send_window": "always",
     "idle_minutes": 60,            # feed an "idle" event after this long with nothing to do
-    "daily_cap_cny": 10,           # daily spend cap; at the cap only prospect replies and the boss get through
+    "daily_cap_cny": 10,           # daily spend cap; at the cap only buyer replies, the boss and the daily review get through
     "usd_cny": 7.2,                # Hermes estimates cost in USD
     "low_water": 5,                # fewer ready-to-email companies than this raises a "prospects low" event
     "max_workers": 3,              # sub-agents running at once
