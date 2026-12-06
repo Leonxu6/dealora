@@ -12,8 +12,9 @@
 # without a DeepSeek key for now).
 #
 # Environment: PROFILE (default dora), HERMES_HOME (the Hermes installation, default ~/.hermes),
-# WEBHOOK_PORT (default: the one already set up, else 8644), DEEPSEEK_API_KEY (first run only; it
-# is stored in the profile's .env and nowhere else).
+# WEBHOOK_PORT (default: the one already set up, else 8644), WEBAPP_PORT (the workbench; default:
+# the one already set up, else 9120), DEEPSEEK_API_KEY (first run only; it is stored in the
+# profile's .env and nowhere else).
 #
 # The company profile and the files made from it (SOUL.md, employee/skills, desk/knowledge) live
 # in the profile; the dealora plugin is linked from this repo. Settings you tuned are kept: only a
@@ -42,7 +43,7 @@ while [ $# -gt 0 ]; do
     --preset=*|--answers=*|--set=*|--yes|--again) ASK_ARGS+=("$1") ;;
     --force) RENDER_ARGS+=(--force) ;;
     --no-key) NEED_KEY=0 ;;
-    -h|--help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
   shift
@@ -226,6 +227,7 @@ host_cfg "platforms.webhook.extra.routes.$PROFILE-email-reply" \
 printf '{"url": "http://127.0.0.1:%s/p/%s/webhooks/%s-email-reply"}\n' "$WEBHOOK_PORT" "$PROFILE" "$PROFILE" \
   > "$DATA_DIR/webhook.json"
 host_cfg webapp.enabled true
+if [ -n "${WEBAPP_PORT:-}" ]; then host_cfg webapp.port "$WEBAPP_PORT"; fi
 
 # A conversation keeps the instructions it was created with. This asks every continuing one
 # (the main session above all) to rebuild them from the current SOUL.md and skills on its next turn.
