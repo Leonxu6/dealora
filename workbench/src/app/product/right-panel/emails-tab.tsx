@@ -30,13 +30,15 @@ export function EmailRow({
 
   return (
     <PanelRow className={cn(current && 'bg-(--ui-row-active-background)')} onClick={onOpen}>
-      <span
-        className={cn(
-          'mt-0.5 w-7 shrink-0 text-[0.6875rem] leading-4',
-          incoming ? 'font-medium text-(--ui-accent)' : 'text-(--ui-text-quaternary)'
-        )}
-      >
-        {incoming ? text.emails.in : text.emails.out}
+      {/* Both labels share one cell, the other one hidden, so the column is as wide as the longer of
+          the two in every language ("Received" is far wider than 收到) and the subjects line up. */}
+      <span className="mt-0.5 grid shrink-0 text-[0.6875rem] leading-4">
+        <span className={cn('col-start-1 row-start-1 font-medium text-(--ui-accent)', !incoming && 'invisible')}>
+          {text.emails.in}
+        </span>
+        <span className={cn('col-start-1 row-start-1 text-(--ui-text-quaternary)', incoming && 'invisible')}>
+          {text.emails.out}
+        </span>
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
