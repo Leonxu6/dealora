@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .ops_store import HK
+from .clock import TZ
 from .store import Store
 
 logger = logging.getLogger(__name__)
@@ -59,7 +59,7 @@ _touched: dict[str, set[int]] = {}  # sub-agent session → the companies its to
 
 
 def _now() -> str:
-    return datetime.now(HK).isoformat(timespec="seconds")
+    return datetime.now(TZ).isoformat(timespec="seconds")
 
 
 def _block(message: str, why: str) -> dict[str, Any]:

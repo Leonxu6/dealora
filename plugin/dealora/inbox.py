@@ -12,7 +12,7 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from .ops_store import HK
+from .clock import TZ
 from .store import Store
 
 logger = logging.getLogger(__name__)
@@ -66,7 +66,7 @@ def _when(value: str | None) -> str:
     if not value:
         return ""
     try:
-        return datetime.fromisoformat(value).astimezone(HK).strftime("%m-%d %H:%M")
+        return datetime.fromisoformat(value).astimezone(TZ).strftime("%m-%d %H:%M")
     except ValueError:
         return value
 

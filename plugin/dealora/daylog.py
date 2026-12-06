@@ -1,4 +1,4 @@
-"""The workbench's log tab: one Hong Kong day, gathered from the records.
+"""The workbench's log tab: one day of the employee's calendar, gathered from the records.
 
 Everything here is codes, times and stored names; the workbench words them in the boss's language.
 Nothing is written by the model for the log. Her own end-of-day summary is the daily (or weekly)
@@ -18,7 +18,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from . import jobview
-from .ops_store import HK
+from .clock import TZ
 
 _FOLLOW_UP = {"agenda_due", "decision_due"}
 _ROUTINE = {"idle", "missing_next_step", "prospects_low", "onboarding"}
@@ -34,7 +34,7 @@ def parse_day(value: Any) -> date | None:
 
 def bounds(day: date) -> tuple[str, str]:
     """The day's first moment and the next day's, as stored timestamps write them."""
-    start = datetime.combine(day, time(0, 0), tzinfo=HK)
+    start = datetime.combine(day, time(0, 0), tzinfo=TZ)
     return start.isoformat(timespec="seconds"), (start + timedelta(days=1)).isoformat(timespec="seconds")
 
 
@@ -144,7 +144,7 @@ def first_day(store: Any) -> date | None:
     rows = _rows(store, "SELECT MIN(created_at) AS first FROM companies")
     first = rows[0]["first"] if rows else None
     try:
-        return datetime.fromisoformat(first).astimezone(HK).date() if first else None
+        return datetime.fromisoformat(first).astimezone(TZ).date() if first else None
     except ValueError:
         return None
 

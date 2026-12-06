@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Any, Callable
 
 from . import purpose
-from .ops_store import HK
+from .clock import TZ
 
 # tool → action code. The workbench has one line of wording per code; unknown tools read as "other".
 ACTIONS: dict[str, str] = {
@@ -107,7 +107,7 @@ def reads_chinese(text: str) -> bool:
 
 def _at(timestamp: Any) -> str | None:
     try:
-        return datetime.fromtimestamp(float(timestamp), HK).isoformat(timespec="seconds")
+        return datetime.fromtimestamp(float(timestamp), TZ).isoformat(timespec="seconds")
     except (TypeError, ValueError, OSError, OverflowError):
         return None
 

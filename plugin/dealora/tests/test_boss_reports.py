@@ -10,9 +10,9 @@ from pathlib import Path
 import pytest
 
 from dealora import core, delegation, hooks, inbox, messages, notifier, purpose, rpc, scheduler, scrub, tools
-from dealora.ops_store import HK
+from dealora.clock import TZ
 
-NOW = datetime(2026, 12, 4, 10, 0, tzinfo=HK)       # a Friday morning in Hong Kong
+NOW = datetime(2026, 12, 4, 10, 0, tzinfo=TZ)       # a Friday morning in Hong Kong
 
 
 @pytest.fixture(autouse=True)
@@ -233,7 +233,8 @@ def test_the_workbench_reads_reports_questions_purposes_and_settings(store, comp
     engine = scheduler.Engine(store, bridge=None, home=tmp_path, setting=core.setting, now=lambda: NOW)
     engine.ensure_review()
     monkeypatch.setattr(core, "_engine", engine)
-    assert rpc.settings({}) == {"language": "zh-hant", "languages": ["zh-hant", "zh", "en"], "review_time": "18:00"}
+    assert rpc.settings({}) == {"language": "zh-hant", "languages": ["zh-hant", "zh", "en"], "review_time": "18:00",
+                                "timezone": "Asia/Hong_Kong"}
     assert rpc.settings_set({"language": "en", "review_time": "09:15"})["review_time"] == "09:15"
     assert core.setting("language") == "en"
     assert [a["recur"] for a in store.agenda_list() if a["kind"] == "recurring"] == ["daily@09:15"]

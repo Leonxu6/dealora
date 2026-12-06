@@ -23,7 +23,7 @@ from collections import OrderedDict
 from datetime import datetime
 from typing import Any
 
-from .ops_store import HK
+from .clock import TZ
 
 FIELD = "purpose"
 DISPATCH = "delegate_task"
@@ -125,7 +125,7 @@ def strip_fields(tool_name: str, args: dict[str, Any], session_id: str = "", too
     fields = [field for field in _fields_for(tool_name) if field in args]
     if FIELD not in fields:
         return None
-    said = {"tool": tool_name, "session_id": session_id or "", "at": datetime.now(HK).isoformat(timespec="seconds"),
+    said = {"tool": tool_name, "session_id": session_id or "", "at": datetime.now(TZ).isoformat(timespec="seconds"),
             "purpose": _line(args.get(FIELD), 300)}
     if tool_name == DISPATCH:
         said["title"] = _line(args.get("title"), 60)

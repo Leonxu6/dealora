@@ -21,5 +21,6 @@ os.environ.setdefault("SIM_LOG", str(home / "plugin-data" / "dealora" / "simulat
 import buyer_sim  # noqa: E402
 
 store = buyer_sim.Store(home / "plugin-data" / "dealora" / "dealora.db")
+store.use_recorded_zone()   # the employee's time zone, as the plugin recorded it
 buyer_sim.schedule_new(store)
 buyer_sim.deliver_due(store)

@@ -8,13 +8,11 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
+from .clock import TZ
 from .store import Store, now_iso, parse_iso
 
 logger = logging.getLogger(__name__)
-
-HK = ZoneInfo("Asia/Hong_Kong")
 
 _ctx: Any = None
 _store: Store | None = None
@@ -33,7 +31,7 @@ DEFAULTS: dict[str, Any] = {
     "low_water": 5,                # fewer ready-to-email companies than this raises a "prospects low" event
     "max_workers": 3,              # sub-agents running at once
     "worker_overdue_minutes": 45,  # a sub-agent running longer than this is reported to the employee
-    "review_time": "18:00",        # daily review, Hong Kong time
+    "review_time": "18:00",        # daily review, the employee's local time
     "purpose_field": True,         # ask the model for a one-line purpose with every tool call
     "scheduler": True,             # a lab profile used only to try wording turns the engine off
     "language": "zh-hant",         # what she speaks to the boss in: zh-hant / zh / en
@@ -49,6 +47,20 @@ def init(ctx: Any) -> None:
     _home = directory.parent.parent          # <profile home>/plugin-data/dealora
     _store = Store(directory / "dealora.db")
     refresh_settings()
+    set_clock()
+
+
+def set_clock() -> str:
+    """Put the clock on the profile's time zone (Hermes's own ``timezone`` setting, which setup
+    writes from the company profile), or the computer's when it is unset or unknown."""
+    from . import hermes_bridge
+    wanted = hermes_bridge.configured_timezone()
+    try:
+        zone = _store.set_zone(wanted)
+    except ValueError:
+        logger.warning("dealora: unknown time zone %r; using the computer's", wanted)
+        zone = _store.set_zone(None)
+    return zone
 
 
 def ctx() -> Any:
@@ -167,7 +179,7 @@ def in_child() -> bool:
 
 
 def now() -> datetime:
-    return datetime.now(HK)
+    return datetime.now(TZ)
 
 
 def now_utc() -> datetime:
@@ -181,7 +193,7 @@ def parse_when(value: str | None) -> datetime | None:
 
 
 def iso(dt: datetime) -> str:
-    return dt.astimezone(HK).isoformat(timespec="minutes")
+    return dt.astimezone(TZ).isoformat(timespec="minutes")
 
 
 def json_out(**data: Any) -> str:

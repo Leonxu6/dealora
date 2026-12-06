@@ -18,9 +18,8 @@ import sqlite3
 import uuid
 from datetime import datetime, timedelta
 from typing import Any, Iterable
-from zoneinfo import ZoneInfo
 
-HK = ZoneInfo("Asia/Hong_Kong")
+from .clock import TZ
 
 OPS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS inbox (
@@ -52,7 +51,7 @@ CREATE TABLE IF NOT EXISTS agenda (
     company_id   INTEGER REFERENCES companies(id),
     kind         TEXT NOT NULL DEFAULT 'next_step',  -- follow_up / next_step / reminder / recurring
     due_at       TEXT NOT NULL,
-    recur        TEXT,                  -- 'daily@18:00' (Hong Kong time)
+    recur        TEXT,                  -- 'daily@18:00' (the employee's local time)
     skill        TEXT,                  -- suggested skill for whoever does it
     status       TEXT NOT NULL DEFAULT 'open',       -- open / due (handed to the inbox) / done / cancelled
     created_by   TEXT NOT NULL,         -- dora / system / migration
@@ -153,7 +152,7 @@ CREATE TABLE IF NOT EXISTS turns (
 CREATE INDEX IF NOT EXISTS idx_turns_started ON turns(started_at);
 
 CREATE TABLE IF NOT EXISTS spend_days (
-    day          TEXT PRIMARY KEY,      -- Hong Kong date
+    day          TEXT PRIMARY KEY,      -- the employee's local date
     baseline_usd REAL NOT NULL,         -- cumulative cost when the day began
     latest_usd   REAL NOT NULL,
     capped_at    TEXT,
@@ -185,7 +184,7 @@ MAX_ATTEMPTS = 3
 
 def _clock() -> datetime:
     """The one place these tables read the time (tests replace it)."""
-    return datetime.now(HK)
+    return datetime.now(TZ)
 
 
 def _now() -> str:
@@ -210,12 +209,12 @@ def _row(row: sqlite3.Row | None, *json_fields: str) -> dict[str, Any] | None:
 
 
 def next_occurrence(recur: str, after: datetime) -> datetime:
-    """'daily@HH:MM' → the first such Hong Kong time strictly after *after*."""
+    """'daily@HH:MM' → the first such local time strictly after *after*."""
     kind, _, clock = recur.partition("@")
     if kind != "daily":
         raise ValueError(f"unknown recurrence {recur!r}")
     hour, minute = (int(part) for part in clock.split(":"))
-    local = after.astimezone(HK)
+    local = after.astimezone(TZ)
     candidate = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
     return candidate if candidate > local else candidate + timedelta(days=1)
 

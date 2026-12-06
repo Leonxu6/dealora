@@ -24,8 +24,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "plugin"))
 
-from dealora.ops_store import HK  # noqa: E402
-from dealora.store import Store  # noqa: E402
+from dealora.clock import TZ  # noqa: E402
+from dealora.store import Store, profile_home  # noqa: E402
 
 REASON = "公司暂缓（验证期间先放一放）"
 
@@ -48,7 +48,7 @@ def park(store: Store, record: Path, keep: int, dry_run: bool) -> int:
     if dry_run:
         print("dry run: nothing written")
         return 0
-    done = {"at": datetime.now(HK).isoformat(timespec="seconds"), "companies": [], "reminders": []}
+    done = {"at": datetime.now(TZ).isoformat(timespec="seconds"), "companies": [], "reminders": []}
     for c in parked:
         for r in reminders[c["id"]]:
             store.agenda_cancel(r["id"], REASON)
@@ -74,7 +74,7 @@ def restore(store: Store, record: Path, dry_run: bool) -> int:
         return 0
     for cid in back:
         store.update_company(cid, stage="new")
-    start, added = datetime.now(HK) + timedelta(minutes=30), 0
+    start, added = datetime.now(TZ) + timedelta(minutes=30), 0
     for r in done["reminders"]:
         if r["company_id"] not in back:
             continue                       # she picked this company up herself in the meantime
@@ -95,12 +95,12 @@ def main() -> int:
     parser.add_argument("--restore", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
-    business = args.business or (Path.home() / ".hermes" / "profiles" / args.profile / "plugin-data" / "dealora"
-                                 / "dealora.db")
+    business = args.business or profile_home(args.profile) / "plugin-data" / "dealora" / "dealora.db"
     if not business.exists():
         print(f"not found: {business}", file=sys.stderr)
         return 1
     store = Store(business)
+    store.use_recorded_zone()
     record = business.with_name("parked-for-validation.json")
     return restore(store, record, args.dry_run) if args.restore else park(store, record, args.keep, args.dry_run)
 

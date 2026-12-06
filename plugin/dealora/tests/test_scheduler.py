@@ -7,13 +7,14 @@ import pytest
 
 from dealora import inbox, ops_store
 from dealora.core import DEFAULTS
-from dealora.ops_store import HK, MAX_ATTEMPTS
+from dealora.clock import TZ
+from dealora.ops_store import MAX_ATTEMPTS
 from dealora.scheduler import LOST_DELIVERY_SECONDS, REVIEW_TITLE, Engine
 
 
 class Clock:
     def __init__(self):
-        self.t = datetime.now(HK).replace(hour=10, minute=0, second=0, microsecond=0)
+        self.t = datetime.now(TZ).replace(hour=10, minute=0, second=0, microsecond=0)
 
     def now(self):
         return self.t

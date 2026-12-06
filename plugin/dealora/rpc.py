@@ -7,14 +7,14 @@ from datetime import datetime, time as dtime
 from pathlib import Path
 from typing import Any
 
-from . import (core, daylog, hermes_bridge, inbox as inbox_events, jobview, messages, purpose, scheduler,
+from . import (clock, core, daylog, hermes_bridge, inbox as inbox_events, jobview, messages, purpose, scheduler,
                worklog as worklog_file)
 from .core import store
 
 
 def _today_start_iso() -> str:
-    now = core.now_utc().astimezone(core.HK)
-    return datetime.combine(now.date(), dtime(0, 0), tzinfo=core.HK).isoformat(timespec="seconds")
+    now = core.now_utc().astimezone(core.TZ)
+    return datetime.combine(now.date(), dtime(0, 0), tzinfo=core.TZ).isoformat(timespec="seconds")
 
 
 def _spend_today() -> dict[str, Any] | None:
@@ -47,6 +47,7 @@ def overview(params: dict, **kwargs: Any) -> dict[str, Any]:
     age = scheduler.heartbeat_age(s)
     return {
         "now": core.iso(core.now_utc()),
+        "timezone": clock.zone(),
         "prospects": s.stage_counts(),
         "ready_to_email": s.ready_to_email_count(),
         "today": s.day_counts(_today_start_iso()),
@@ -196,6 +197,7 @@ def board(params: dict, **kwargs: Any) -> dict[str, Any]:
     finished = s.work_order_list(status=("done", "partial", "failed", "lost"), limit=int(params.get("recent") or 40))
     return {
         "now": core.iso(core.now_utc()),
+        "timezone": clock.zone(),
         "employee": core.profile(),
         "alive": age is not None and age < 3 * scheduler.TICK_SECONDS + 30,
         "doing": doing,
@@ -288,7 +290,7 @@ _CLOCK = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 def settings(params: dict, **kwargs: Any) -> dict[str, Any]:
     """What the boss can change from the workbench."""
     return {"language": messages.language(core.setting("language")), "languages": list(messages.LANGUAGES),
-            "review_time": str(core.setting("review_time"))}
+            "review_time": str(core.setting("review_time")), "timezone": clock.zone()}
 
 
 def settings_set(params: dict, **kwargs: Any) -> dict[str, Any]:
@@ -314,7 +316,7 @@ def worklog(params: dict, **kwargs: Any) -> dict[str, Any]:
 
 
 def day_log(params: dict, **kwargs: Any) -> dict[str, Any]:
-    """The log tab: one Hong Kong day as numbers, timed entries and her end-of-day summary."""
+    """The log tab: one local day as numbers, timed entries and her end-of-day summary."""
     today = core.now().date()
     day = daylog.parse_day(params.get("day")) if params.get("day") else today
     if day is None:
@@ -336,7 +338,7 @@ def materials(params: dict, **kwargs: Any) -> dict[str, Any]:
             continue
         heading = next((line[2:].strip() for line in text.splitlines() if line.startswith("# ")), "")
         files.append({"name": path.name, "title": heading or path.stem, "text": text,
-                      "updated_at": datetime.fromtimestamp(path.stat().st_mtime, core.HK).isoformat(timespec="seconds")})
+                      "updated_at": datetime.fromtimestamp(path.stat().st_mtime, core.TZ).isoformat(timespec="seconds")})
     return {"files": files}
 
 

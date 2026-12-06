@@ -1,6 +1,6 @@
 """Everything this plugin uses from Hermes that is NOT part of the public plugin API.
 
-Four touches, all read-only or message-sending, checked against Hermes v0.23.5 (see
+Five touches, all read-only or message-sending, checked against Hermes v0.23.5 (see
 docs/backend-rework-plan.md §4.16 and §11). Re-check this one file, and re-run the probe
 plugin, before every Hermes upgrade. (discard_lost_turns() below is not one of them: it runs
 the public ``hermes sessions discard`` command.)
@@ -12,6 +12,8 @@ the public ``hermes sessions discard`` command.)
 3. ``sessions`` in the profile's state.db: cumulative estimated cost and the Bot Chat's id.
 4. ``messages`` in the profile's state.db: what a sub-agent did, step by step, read-only
    (the workbench shows it as the process of a job).
+5. ``hermes_time.get_timezone_name()``: the profile's ``timezone`` setting, which the plugin's
+   clock follows (clock.py).
 
 Hermes modules are imported inside functions, so the plugin package imports without Hermes.
 """
@@ -205,6 +207,16 @@ def session_messages(home: Path, session_id: str, limit: int = 2000) -> list[dic
         return None
 
 
+def configured_timezone() -> str:
+    """The profile's ``timezone`` setting as Hermes resolves it (HERMES_TIMEZONE, then config.yaml);
+    "" when it is unset or Hermes is not there. Ask where Hermes knows the current profile: register()."""
+    try:
+        import hermes_time
+        return str(hermes_time.get_timezone_name() or "")
+    except Exception:
+        return ""
+
+
 def self_check(home: Path) -> list[str]:
     """Problems that would stop the scheduler from working, as plain sentences. Empty = fine."""
     problems: list[str] = []
@@ -215,6 +227,12 @@ def self_check(home: Path) -> list[str]:
                 problems.append(f"Hermes 的 Bot Chat 投递接口缺少 {name}")
     except Exception as exc:
         problems.append(f"Hermes 的 Bot Chat 投递模块加载失败：{exc}")
+    try:
+        import hermes_time
+        if not callable(getattr(hermes_time, "get_timezone_name", None)):
+            problems.append("Hermes 的时区接口缺少 get_timezone_name")
+    except Exception as exc:
+        problems.append(f"Hermes 的时区模块加载失败：{exc}")
     state = Path(home) / "state.db"
     if state.exists():
         try:

@@ -7,9 +7,9 @@ from datetime import datetime
 import pytest
 
 from dealora import core, ops_store, rpc
-from dealora.ops_store import HK
+from dealora.clock import TZ
 
-NOW = datetime(2026, 12, 4, 10, 0, tzinfo=HK)
+NOW = datetime(2026, 12, 4, 10, 0, tzinfo=TZ)
 
 
 class Clock:

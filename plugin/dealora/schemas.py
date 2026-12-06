@@ -18,7 +18,7 @@ _STAGE_HELP = ("new 待调研；researched 已调研；needs_contact 待补联�
                "demo_booked 约到演示；parked 暂缓，先不处理；closed 结案。")
 _DUE_AT = {
     "type": "string",
-    "description": "到点时间，ISO-8601，例如 2026-12-04T09:30；不带时区就按香港时间。和 in_hours 二选一。",
+    "description": "到点时间，ISO-8601，例如 2026-12-04T09:30；不带时区就按当地时间（[系统状态] 里的时区）。和 in_hours 二选一。",
 }
 _IN_HOURS = {
     "type": "number",
@@ -39,7 +39,7 @@ COMPANY_ADD = {
             "name": {"type": "string", "description": "公司名，按它官网上的写法。"},
             "website": {"type": "string", "description": "官网首页网址。"},
             "industry": {"type": "string", "description": "行业。"},
-            "location": {"type": "string", "description": "所在地，例如 'Kwun Tong, Hong Kong'。"},
+            "location": {"type": "string", "description": "所在地，例如 'Kwun Tong, Hong Kong'、'Jurong, Singapore'。"},
             "need": {"type": "string", "description": "一句话：它为什么可能缺客户，要有依据。"},
             "evidence": {"type": "string", "description": "你看到的迹象，带来源网址。"},
             "source": {"type": "string", "description": "怎么找到它的：搜索词、名录或文章网址。"},
@@ -221,7 +221,7 @@ AGENDA_LIST = {
     "name": "agenda_list",
     "description": (
         "看还没做完的日程，分三组：已到点（overdue）、今天还有（today）、以后（later）。带 handed=true 的已经作为"
-        "“日程到点”事件交给你了，不用另外处理。还返回现在的香港时间（now）和全部日程的总数（counts，不受 company "
+        "“日程到点”事件交给你了，不用另外处理。还返回现在的当地时间（now）和全部日程的总数（counts，不受 company "
         "筛选影响）。排新日程前先用它看有没有重复、时间挤不挤。"
     ),
     "parameters": {
@@ -253,7 +253,7 @@ DECISION_ASK = {
             "options": {"type": "array", "items": {"type": "string"},
                         "description": "可选的方案，两到四个，每个一句话，老板点一下就能选。例：[\"同意對方提出的週五下午\", \"改約下週一\"]。"},
             "recommendation": {"type": "string", "description": "你的建议：选哪个方案，一句话说明理由。"},
-            "deadline_at": {"type": "string", "description": "最晚什么时候要有答复，ISO-8601，例如 2026-12-05T12:00；不带时区就按香港时间。和 deadline_in_hours 二选一。"},
+            "deadline_at": {"type": "string", "description": "最晚什么时候要有答复，ISO-8601，例如 2026-12-05T12:00；不带时区就按当地时间（[系统状态] 里的时区）。和 deadline_in_hours 二选一。"},
             "deadline_in_hours": {"type": "number", "description": "从现在起多少小时内要有答复，例如 4、24。和 deadline_at 二选一。"},
             "default_action": {"type": "string", "description": "到期没人回答时你会怎么做，一句话。要是最稳妥、事后还能改的做法。"},
             "company": _COMPANY_REF,
@@ -367,7 +367,7 @@ WORKLOG_GET = {
     ),
     "parameters": {
         "type": "object",
-        "properties": {"date": {"type": "string", "description": "哪一天，YYYY-MM-DD；不写就是今天（香港时间）。"}},
+        "properties": {"date": {"type": "string", "description": "哪一天，YYYY-MM-DD；不写就是今天。"}},
     },
 }
 

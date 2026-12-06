@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import inbox, messages
-from .ops_store import HK
+from .clock import TZ
 from .store import Store
 
 logger = logging.getLogger(__name__)
@@ -40,7 +40,7 @@ class Engine:
     def __init__(self, store: Store, bridge: Any, home: Path, setting: Callable[[str], Any],
                  now: Callable[[], datetime] | None = None, worklog: Callable[[], None] | None = None):
         self.store, self.bridge, self.home, self.setting = store, bridge, Path(home), setting
-        self.now = now or (lambda: datetime.now(HK))
+        self.now = now or (lambda: datetime.now(TZ))
         self.write_worklog = worklog
         self._last: dict[str, float] = {}
         self.problems: list[str] = []
@@ -354,7 +354,7 @@ def heartbeat_age(store: Store) -> float | None:
     stamp = store.meta_get("scheduler_heartbeat")
     if not stamp:
         return None
-    return (datetime.now(HK) - datetime.fromisoformat(stamp)).total_seconds()
+    return (datetime.now(TZ) - datetime.fromisoformat(stamp)).total_seconds()
 
 
 def start(engine: Engine, lock_path: Path) -> str:

@@ -11,7 +11,7 @@ import math
 from datetime import datetime, timedelta
 from typing import Any
 
-from . import core, notifier, schemas
+from . import clock, core, notifier, schemas
 from .core import json_out, store
 from .store import DuplicateEmail
 
@@ -153,7 +153,7 @@ def _send_window_problem() -> str | None:
     now = core.now()
     if worklog.can_send_now(core.setting("send_window", "always"), now):
         return None
-    return (f"现在是香港时间周{'一二三四五六日'[now.weekday()]} {now:%H:%M}，不在工作时间（周一到周五 9:00–18:00）。"
+    return (f"现在是{clock.label()}周{'一二三四五六日'[now.weekday()]} {now:%H:%M}，不在工作时间（周一到周五 9:00–18:00）。"
             "请用 agenda_add 排一条下一个工作日 9:00 以后的日程，到点再发。")
 
 
@@ -289,7 +289,7 @@ def _when(args: dict) -> datetime:
         except ValueError:
             raise ValueError(f"due_at 不是有效的 ISO-8601 时间：{at!r}（例：2026-12-04T09:30）") from None
     if due < now - PAST_GRACE:
-        raise ValueError(f"这个时间（{core.iso(due)}）已经过去了，现在是香港时间 {now:%Y-%m-%d %H:%M}。日程要排在将来。")
+        raise ValueError(f"这个时间（{core.iso(due)}）已经过去了，现在是{clock.label()} {now:%Y-%m-%d %H:%M}。日程要排在将来。")
     return due
 
 

@@ -7,6 +7,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # <repo>/plugin
 
+from dealora import clock  # noqa: E402
+
+# The suite was written on a Hong Kong clock ("a Friday morning in Hong Kong"); test_clock.py
+# moves it to other zones and back.
+clock.use("Asia/Hong_Kong")
+
 
 @pytest.fixture
 def store(tmp_path):

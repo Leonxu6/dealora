@@ -6,7 +6,7 @@ Reads the employee's business database and Hermes's session database; writes not
     python3 employee/scripts/acceptance_report.py --since 2026-12-04T09:00
     python3 employee/scripts/acceptance_report.py --since 2026-12-04T09:00 --until 2026-12-04T21:00
 
-Times are Hong Kong time. Without --until the window ends now; without --since it is the last 12 hours.
+Times are the employee's local time. Without --until the window ends now; without --since it is the last 12 hours.
 """
 
 from __future__ import annotations
@@ -22,8 +22,8 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "plugin"))
 
 from dealora.core import DEFAULTS  # noqa: E402
-from dealora.ops_store import HK  # noqa: E402
-from dealora.store import Store  # noqa: E402
+from dealora.clock import TZ, label as zone_label  # noqa: E402
+from dealora.store import Store, profile_home  # noqa: E402
 
 REPLY_MINUTES = 10          # a prospect's reply is answered, or put to the boss, within this
 RESTART_MINUTES = 5         # after a restart, waiting events are being fed again within this
@@ -40,11 +40,11 @@ def when(text: str | None) -> datetime | None:
     if not text:
         return None
     value = datetime.fromisoformat(text)
-    return value if value.tzinfo else value.replace(tzinfo=HK)
+    return value if value.tzinfo else value.replace(tzinfo=TZ)
 
 
 def clock(value: datetime | None) -> str:
-    return value.astimezone(HK).strftime("%m-%d %H:%M") if value else "—"
+    return value.astimezone(TZ).strftime("%m-%d %H:%M") if value else "—"
 
 
 def span(seconds: float | None) -> str:
@@ -311,7 +311,7 @@ def extras(out: Report, db: sqlite3.Connection, state: Path, data_dir: Path, sin
            usd_cny: float) -> None:
     out.lines += ["", "另外记录（不算通过条件）"]
     days = rows(db, "SELECT * FROM spend_days WHERE day >= ? AND day <= ? ORDER BY day",
-                since.astimezone(HK).date().isoformat(), until.astimezone(HK).date().isoformat())
+                since.astimezone(TZ).date().isoformat(), until.astimezone(TZ).date().isoformat())
     for day in days:
         out.add(f"花费 {day['day']}：¥{(day['latest_usd'] - day['baseline_usd']) * usd_cny:.2f}"
                 + (f"（{clock(when(day['capped_at']))} 到上限）" if day["capped_at"] else "")
@@ -355,20 +355,21 @@ def extras(out: Report, db: sqlite3.Connection, state: Path, data_dir: Path, sin
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--profile", default="dora")
-    parser.add_argument("--since", help="start of the window, Hong Kong time, e.g. 2026-12-04T09:00")
+    parser.add_argument("--since", help="start of the window, the employee's local time, e.g. 2026-12-04T09:00")
     parser.add_argument("--until", help="end of the window (default: now)")
     parser.add_argument("--business", type=Path, help="the employee's business database (default: the profile's)")
     parser.add_argument("--state", type=Path, help="Hermes's session database (default: the profile's state.db)")
     parser.add_argument("--idle-minutes", type=float, default=float(DEFAULTS["idle_minutes"]))
     parser.add_argument("--usd-cny", type=float, default=float(DEFAULTS["usd_cny"]))
     args = parser.parse_args()
-    home = Path.home() / ".hermes" / "profiles" / args.profile
+    home = profile_home(args.profile)
     business = args.business or home / "plugin-data" / "dealora" / "dealora.db"
     state = args.state or home / "state.db"
     if not business.exists():
         print(f"not found: {business}", file=sys.stderr)
         return 1
-    until = when(args.until) or datetime.now(HK)
+    Store(business).use_recorded_zone()
+    until = when(args.until) or datetime.now(TZ)
     since = when(args.since) or until - timedelta(hours=12)
 
     with read_only(business) as db:
@@ -387,7 +388,7 @@ def main() -> int:
 
     hours = (until - since).total_seconds() / 3600
     passed = sum(1 for _, ok in out.verdicts if ok)
-    print(f"Dora 验收报告：{clock(since)} → {clock(until)}（香港时间，{hours:.1f} 小时）")
+    print(f"Dora 验收报告：{clock(since)} → {clock(until)}（{zone_label()}，{hours:.1f} 小时）")
     print(f"六条标准通过 {passed} 条" + ("" if passed == 6 else "，未通过：" + "；".join(t for t, ok in out.verdicts if not ok)))
     print("\n".join(out.lines))
     return 0 if passed == 6 else 2

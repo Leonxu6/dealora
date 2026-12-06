@@ -34,7 +34,8 @@ from typing import Any
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "plugin"))
 
-from dealora.store import HK, Store, default_db_path, now_iso, parse_iso  # noqa: E402
+from dealora.clock import TZ  # noqa: E402
+from dealora.store import Store, default_db_path, now_iso, parse_iso  # noqa: E402
 
 MODEL = os.environ.get("SIM_MODEL", "deepseek-flash")
 BASE_URL = os.environ.get("SIM_BASE_URL", "https://api.deepseek.com").rstrip("/")
@@ -280,7 +281,7 @@ def schedule_new(store: Store) -> None:
         due = None
         if decision == "reply":
             delay = random.uniform(MIN_DELAY_MIN, MAX_DELAY_MIN)
-            due = (datetime.now(timezone.utc) + timedelta(minutes=delay)).astimezone(HK).isoformat(timespec="seconds")
+            due = (datetime.now(timezone.utc) + timedelta(minutes=delay)).astimezone(TZ).isoformat(timespec="seconds")
         with store.connect() as db:
             db.execute(
                 "INSERT INTO sim_queue (email_id, company_id, decision, due_at, status, created_at)"
@@ -367,6 +368,7 @@ def main() -> None:
     sub.add_parser("status")
     args = parser.parse_args()
     store = Store(args.db or default_db_path(os.environ.get("HERMES_PROFILE", "dora")))
+    store.use_recorded_zone()
     if args.cmd == "run":
         cmd_run(store)
     elif args.cmd == "reply":

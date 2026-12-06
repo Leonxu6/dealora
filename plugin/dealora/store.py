@@ -20,9 +20,9 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterator
-from zoneinfo import ZoneInfo
 
-from . import ops_store
+from . import clock, ops_store
+from .clock import TZ
 from .ops_store import OPS_SCHEMA, OpsMixin, ensure_columns
 
 # v1: companies, emails, kanban card links, simulator. v2 adds the operational tables and stops
@@ -155,20 +155,28 @@ CREATE TABLE IF NOT EXISTS sim_queue (
 """
 
 
-HK = ZoneInfo("Asia/Hong_Kong")
-
 
 def now_iso() -> str:
-    """All Dealora timestamps are Hong Kong time, so they also compare correctly as text."""
+    """All Dealora timestamps are in the employee's time zone (clock.py), so they also compare correctly as text."""
     return ops_store._now()
 
 
 def parse_iso(value: str) -> datetime:
-    """Parse ISO-8601; a value without an offset is read as Hong Kong time."""
+    """Parse ISO-8601; a value without an offset is read as the employee's local time."""
     dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=HK)
+        dt = dt.replace(tzinfo=TZ)
     return dt
+
+
+_STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?[+-]\d{2}:\d{2}")
+
+
+def restamp(value: str) -> str:
+    """One stored timestamp, written again in the zone the clock is on (same instant, same precision)."""
+    moment = datetime.fromisoformat(value).astimezone(TZ)
+    seconds = value[16:17] == ":"
+    return moment.isoformat(timespec=("auto" if "." in value[19:20] else "seconds") if seconds else "minutes")
 
 
 def slugify(name: str) -> str:
@@ -178,17 +186,27 @@ def slugify(name: str) -> str:
     return slug[:60]
 
 
+def profile_home(profile: str | None = None) -> Path:
+    """The employee's Hermes profile folder. Inside Hermes, $HERMES_HOME already is it. Elsewhere
+    $HERMES_HOME (default ~/.hermes) is the installation's root and the profile is under profiles/."""
+    env = os.environ.get("HERMES_HOME")
+    root = Path(env).expanduser() if env else Path.home() / ".hermes"
+    if profile is None:
+        if env:
+            return root
+        profile = os.environ.get("HERMES_PROFILE") or "dora"
+    if root.parent.name == "profiles" and root.name == profile:
+        return root
+    return root / "profiles" / profile
+
+
 def default_db_path(profile: str | None = None) -> Path:
     """$DEALORA_DB, else the plugin data dir of the running profile ($HERMES_HOME),
     else the named profile's (default "dora")."""
     env = os.environ.get("DEALORA_DB")
     if env:
         return Path(env).expanduser()
-    home = os.environ.get("HERMES_HOME")
-    if home and not profile:
-        return Path(home).expanduser() / "plugin-data" / "dealora" / "dealora.db"
-    name = profile or os.environ.get("HERMES_PROFILE") or "dora"
-    return Path.home() / ".hermes" / "profiles" / name / "plugin-data" / "dealora" / "dealora.db"
+    return profile_home(profile) / "plugin-data" / "dealora" / "dealora.db"
 
 
 class Store(OpsMixin):
@@ -218,6 +236,52 @@ class Store(OpsMixin):
             yield db
         finally:
             db.close()
+
+    # ---------- time zone ----------
+
+    def set_zone(self, name: str | None) -> str:
+        """Put this process's clock on the employee's time zone (empty: the computer's) and record it
+        for the simulator and the scripts. Records written in another zone are re-stamped into this
+        one first, the same instants in the new zone's offset, so comparing them as text stays true.
+        Returns the zone in use; an unknown name raises ValueError and changes nothing."""
+        key = clock.use(name)
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                row = db.execute("SELECT value FROM meta WHERE key = 'timezone'").fetchone()
+                if row is None or row["value"] != key:
+                    self._restamp_all(db)
+                    db.execute("INSERT INTO meta(key, value) VALUES ('timezone', ?)"
+                               " ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key,))
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+        return key
+
+    def use_recorded_zone(self) -> str:
+        """Put this process's clock on the zone the plugin recorded (the computer's if none yet)."""
+        try:
+            return clock.use(self.meta_get("timezone"))
+        except ValueError:
+            return clock.use(None)
+
+    @staticmethod
+    def _restamp_all(db: sqlite3.Connection) -> int:
+        changed = 0
+        tables = [r["name"] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'"
+                                                " AND name NOT LIKE 'sqlite_%'")]
+        for table in tables:
+            columns = [r["name"] for r in db.execute(f'PRAGMA table_info("{table}")') if r["type"].upper() == "TEXT"]
+            for column in columns:
+                rows = db.execute(f'SELECT rowid AS rid, "{column}" AS v FROM "{table}" WHERE "{column}" LIKE \'____-__-__T%\'')
+                for row in rows.fetchall():
+                    if _STAMP.fullmatch(row["v"]):
+                        again = restamp(row["v"])
+                        if again != row["v"]:
+                            db.execute(f'UPDATE "{table}" SET "{column}" = ? WHERE rowid = ?', (again, row["rid"]))
+                            changed += 1
+        return changed
 
     # ---------- companies ----------
 

@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 
 from dealora import inbox, worklog
-from dealora.ops_store import HK
+from dealora.clock import TZ
 
 
 def iso(now, minutes=0):
@@ -11,7 +11,7 @@ def iso(now, minutes=0):
 
 
 def test_state_summary_says_what_she_needs_each_turn(store, company):
-    now = datetime.now(HK).replace(hour=14, minute=5, second=0, microsecond=0)
+    now = datetime.now(TZ).replace(hour=14, minute=5, second=0, microsecond=0)
     store.add_company("Pool A")
     waiting = store.add_company("Waiting Ltd", stage="emailed")
     store.receive_email(waiting["id"], "a@waiting.example", "dora@dealora.example", "Re: hi", "tell me more")
@@ -48,7 +48,7 @@ def test_state_summary_says_what_she_needs_each_turn(store, company):
 
 
 def test_state_summary_says_whether_mail_can_go_out_now(store):
-    monday = datetime(2026, 12, 7, 10, 0, tzinfo=HK)
+    monday = datetime(2026, 12, 7, 10, 0, tzinfo=TZ)
     during = worklog.state_summary(store, monday, {}, send_window="hk_business_hours")
     assert "发信窗口：香港时间周一到周五 9:00–18:00，现在可发" in during
     night = worklog.state_summary(store, monday.replace(hour=22), {}, send_window="hk_business_hours")
@@ -59,17 +59,17 @@ def test_state_summary_says_whether_mail_can_go_out_now(store):
 
 
 def test_state_summary_names_the_working_directory(store, tmp_path):
-    lines = worklog.state_summary(store, datetime.now(HK), {}, desk=tmp_path / "desk").splitlines()
+    lines = worklog.state_summary(store, datetime.now(TZ), {}, desk=tmp_path / "desk").splitlines()
     assert lines[-1] == f"工作目录：{tmp_path / 'desk'}（文件都写在这里面，用完整路径）"
 
 
 def test_state_summary_on_an_empty_database(store):
-    text = worklog.state_summary(store, datetime.now(HK), {})
+    text = worklog.state_summary(store, datetime.now(TZ), {})
     assert "在跑的子 agent：0/3" in text and "日程：已到点 0｜今天还有 0" in text and "今日花费：¥0.00 / ¥0" in text
 
 
 def test_work_log_covers_the_day(store, company, tmp_path):
-    day = datetime.now(HK).strftime("%Y-%m-%d")
+    day = datetime.now(TZ).strftime("%Y-%m-%d")
     done, _ = inbox.add(store, "reply", "Acme 回信", "读信"), None
     store.inbox_mark_delivered(done["id"], "a" * 32)
     store.inbox_mark_running(done["id"], "turn-1")
@@ -84,11 +84,11 @@ def test_work_log_covers_the_day(store, company, tmp_path):
     store.turn_end("turn-2", outcome="interrupted", exit_reason="user stop")
 
     order = store.work_order_add("调研 Acme 的业务", "调研", company_id=company["id"], skill="research-company")
-    store.work_order_update(order["id"], status="done", duration_ms=180000, finished_at=datetime.now(HK).isoformat(timespec="seconds"),
+    store.work_order_update(order["id"], status="done", duration_ms=180000, finished_at=datetime.now(TZ).isoformat(timespec="seconds"),
                             result={"status": "done", "did": "看了官网和新闻", "next_step_suggestion": "明天找联系人"})
     lost = store.work_order_add("找联系人", "找")
     store.work_order_update(lost["id"], status="lost", note="网关重启时它还在跑，已中断",
-                            finished_at=datetime.now(HK).isoformat(timespec="seconds"))
+                            finished_at=datetime.now(TZ).isoformat(timespec="seconds"))
 
     sent = store.send_email(company["id"], "buyer@acme.example", "你好", "我是 Dora", from_addr="dora@dealora.example")
     store.update_company(company["id"], stage="emailed")

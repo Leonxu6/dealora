@@ -12,9 +12,9 @@ import pytest
 
 import dealora
 from dealora import core, schemas, tools
-from dealora.ops_store import HK
+from dealora.clock import TZ
 
-NOW = datetime(2026, 12, 3, 10, 0, tzinfo=HK)          # a Thursday morning in Hong Kong
+NOW = datetime(2026, 12, 3, 10, 0, tzinfo=TZ)          # a Thursday morning in Hong Kong
 
 EXPECTED = {
     "company_add", "company_update", "company_get", "company_list",

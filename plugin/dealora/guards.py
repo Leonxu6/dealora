@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .ops_store import HK
+from .clock import TZ
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +83,7 @@ def check(tool_name: str, args: dict[str, Any] | None, home: Path) -> str | None
 def log_blocked(directory: Path, tool_name: str, args: dict[str, Any] | None, reason: str, *, child: bool,
                 session_id: str | None = None) -> None:
     try:
-        line = json.dumps({"at": datetime.now(HK).isoformat(timespec="seconds"), "tool": tool_name, "child": child,
+        line = json.dumps({"at": datetime.now(TZ).isoformat(timespec="seconds"), "tool": tool_name, "child": child,
                            "session": session_id, "reason": reason,
                            "args": {k: str(v)[:500] for k, v in (args or {}).items()}}, ensure_ascii=False)
         with open(Path(directory) / "blocked.jsonl", "a", encoding="utf-8") as handle:

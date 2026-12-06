@@ -9,12 +9,12 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import inbox
-from .ops_store import HK
+from . import clock, inbox
+from .clock import TZ
 from .store import Store
 
 WEEKDAYS = "一二三四五六日"
@@ -23,6 +23,8 @@ STAGE_LABELS = {"new": "待调研", "researched": "已调研", "needs_contact": 
 ORDER_STATUS = {"running": "在跑", "done": "完成", "partial": "部分完成", "failed": "失败", "lost": "中断丢失"}
 EVENT_STATUS = {"pending": "待处理", "delivered": "已送达", "running": "处理中", "done": "完成", "failed": "失败",
                 "cancelled": "取消"}
+# send_window values that hold mail to working hours ("hk_business_hours" is the old name).
+BUSINESS_HOURS = ("business_hours", "hk_business_hours")
 ORIGINS = {"event": "系统事件", "boss": "老板的话", "worker_result": "子 agent 结果", "other": "其他"}
 
 
@@ -30,7 +32,7 @@ def _clock(value: str | None, with_date: bool = False) -> str:
     if not value:
         return "--:--"
     try:
-        stamp = datetime.fromisoformat(value).astimezone(HK)
+        stamp = datetime.fromisoformat(value).astimezone(TZ)
     except ValueError:
         return value
     return stamp.strftime("%m-%d %H:%M" if with_date else "%H:%M")
@@ -53,20 +55,20 @@ def _short(text: Any, limit: int) -> str:
 # ---------- the per-turn state summary ----------
 
 def can_send_now(send_window: str, now: datetime) -> bool:
-    """Whether mail may go out at this moment: always, or only Hong Kong working hours."""
-    if send_window != "hk_business_hours":
+    """Whether mail may go out at this moment: always, or only on working days, 9:00–18:00 local time."""
+    if send_window not in BUSINESS_HOURS:
         return True
-    now = now.astimezone(HK)
+    now = now.astimezone(TZ)
     return now.weekday() < 5 and 9 <= now.hour < 18
 
 
 def state_summary(store: Store, now: datetime, spend: dict[str, Any], *, max_workers: int = 3,
                   low_water: int = 5, problems: str | None = None, desk: Path | None = None,
                   send_window: str = "always", language: str | None = None) -> str:
-    now = now.astimezone(HK)
+    now = now.astimezone(TZ)
     now_iso = now.isoformat(timespec="seconds")
     day_end = now.replace(hour=23, minute=59, second=59).isoformat(timespec="seconds")
-    lines = [f"[系统状态 {now:%Y-%m-%d} 周{WEEKDAYS[now.weekday()]} {now:%H:%M} 香港时间]"]
+    lines = [f"[系统状态 {now:%Y-%m-%d} 周{WEEKDAYS[now.weekday()]} {now:%H:%M} {clock.label()}]"]
 
     running = store.work_orders_running()
     workers = f"在跑的子 agent：{len(running)}/{max_workers}"
@@ -97,10 +99,10 @@ def state_summary(store: Store, now: datetime, spend: dict[str, Any], *, max_wor
     lines.append(f"客户：可发首封 {ready}" + (f"（低于 {low_water}，要补）" if ready < low_water else "")
                  + f"｜待调研 {stages.get('new', 0)}｜等回复 {stages.get('emailed', 0)}"
                  + f"｜回信待处理 {len(store.inbox(unread_only=True))}")
-    if send_window != "hk_business_hours":
+    if send_window not in BUSINESS_HOURS:
         lines.append("发信窗口：随时可发")
     else:
-        lines.append("发信窗口：香港时间周一到周五 9:00–18:00，" + (
+        lines.append(f"发信窗口：{clock.label()}周一到周五 9:00–18:00，" + (
             "现在可发" if can_send_now(send_window, now) else "现在不能发（信可以先写好，排到窗口开了再发）"))
     lines.append(f"等老板决定：{len(store.decision_list())}｜还没答复老板的问题：{len(store.boss_questions_open())}")
 
@@ -151,10 +153,10 @@ def _result_line(order: dict[str, Any]) -> str:
 
 
 def render(store: Store, day: str | None = None, usd_cny: float = 7.2) -> str:
-    """The work log of one Hong Kong day (default: today) as markdown."""
-    day = day or datetime.now(HK).strftime("%Y-%m-%d")
-    lo = f"{day}T00:00:00+08:00"
-    hi = (datetime.fromisoformat(lo) + timedelta(days=1)).isoformat(timespec="seconds")
+    """The work log of one day of the employee's calendar (default: today) as markdown."""
+    day = day or datetime.now(TZ).strftime("%Y-%m-%d")
+    start = datetime.combine(date.fromisoformat(day), time(0, 0), tzinfo=TZ)
+    lo, hi = start.isoformat(timespec="seconds"), (start + timedelta(days=1)).isoformat(timespec="seconds")
     on_day = lambda column: f"{column} >= ? AND {column} < ?"  # noqa: E731
 
     events = _rows(store, f"SELECT * FROM inbox WHERE ({on_day('created_at')}) OR ({on_day('finished_at')})"
@@ -176,7 +178,7 @@ def render(store: Store, day: str | None = None, usd_cny: float = 7.2) -> str:
     spend = store.spend_day(day)
 
     out = [f"# 工作日志 {day}", "",
-           f"由系统根据记录自动生成，更新于 {datetime.now(HK):%H:%M}（香港时间）。", ""]
+           f"由系统根据记录自动生成，更新于 {datetime.now(TZ):%H:%M}（{clock.label()}）。", ""]
 
     sent = [e for e in emails if e["direction"] == "out"]
     got = [e for e in emails if e["direction"] == "in"]
@@ -280,7 +282,7 @@ def render(store: Store, day: str | None = None, usd_cny: float = 7.2) -> str:
 
 
 def write(store: Store, directory: Path, day: str | None = None, usd_cny: float = 7.2) -> Path:
-    day = day or datetime.now(HK).strftime("%Y-%m-%d")
+    day = day or datetime.now(TZ).strftime("%Y-%m-%d")
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{day}.md"
     tmp = path.with_suffix(".md.tmp")

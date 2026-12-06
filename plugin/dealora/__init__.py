@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 
-from . import core, hermes_bridge, hooks, purpose, rpc, scheduler, schemas, tools, worklog
+from . import clock, core, hermes_bridge, hooks, purpose, rpc, scheduler, schemas, tools, worklog
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +48,7 @@ def register(ctx):
         status = scheduler.start(engine, core.data_dir() / "scheduler.lock")
     else:
         status = "off by setting"
-    logger.info("dealora: loaded for profile %s (scheduler: %s)", core.profile(), status)
+    logger.info("dealora: loaded for profile %s (scheduler: %s, time zone %s)", core.profile(), status, clock.zone())
 
 
 def _rpc(handler):

@@ -7,14 +7,15 @@ from pathlib import Path
 import pytest
 
 from dealora import store as store_mod
-from dealora.ops_store import HK, MAX_ATTEMPTS, next_occurrence
+from dealora.clock import TZ
+from dealora.ops_store import MAX_ATTEMPTS, next_occurrence
 from dealora.store import DuplicateEmail, Store
 
 BACKUP = Path.home() / ".hermes/backups/dealora-2026-12-03/dora/dealora.db"
 
 
 def iso(delta_minutes=0):
-    return (datetime.now(HK) + timedelta(minutes=delta_minutes)).isoformat(timespec="seconds")
+    return (datetime.now(TZ) + timedelta(minutes=delta_minutes)).isoformat(timespec="seconds")
 
 
 def old_updated_at(store, company_id, minutes=30):
@@ -127,7 +128,7 @@ def test_agenda_reschedule_survives_settle_and_recurring_advances(store):
 
 
 def test_next_occurrence_is_strictly_later():
-    at = datetime(2026, 12, 3, 18, 0, tzinfo=HK)
+    at = datetime(2026, 12, 3, 18, 0, tzinfo=TZ)
     assert next_occurrence("daily@18:00", at) == at + timedelta(days=1)
     assert next_occurrence("daily@18:00", at - timedelta(minutes=1)) == at
 
