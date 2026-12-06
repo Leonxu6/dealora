@@ -1,0 +1,41 @@
+# Dealora in Docker: for a Linux server, or Windows. See docs/deployment.md.
+#
+#   cp .env.example .env            # fill in DEEPSEEK_API_KEY and DEALORA_PASSWORD
+#   docker compose run --rm setup   # tell her about your company (once; asks in the terminal)
+#   docker compose up -d dealora    # she works around the clock
+#
+# The workbench is on http://localhost:9120 (user "boss", password DEALORA_PASSWORD).
+# A one-use sign-in link: docker compose exec dealora /opt/dealora/bin/dealora open --print
+
+x-dealora: &dealora
+  build:
+    context: .
+    dockerfile: deploy/Dockerfile
+  image: dealora:local
+  env_file: .env
+  environment:
+    HERMES_DASHBOARD_BASIC_AUTH_USERNAME: boss
+    HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: ${DEALORA_PASSWORD:?set DEALORA_PASSWORD in .env}
+    WEBAPP_HOST: 0.0.0.0
+    WEBAPP_PUBLIC_URL: ${DEALORA_PUBLIC_URL:-http://localhost:9120}
+  volumes:
+    - dealora-data:/opt/data
+
+services:
+  dealora:
+    <<: *dealora
+    restart: unless-stopped
+    command: gateway run
+    ports:
+      - "127.0.0.1:9120:9120"
+
+  setup:
+    <<: *dealora
+    profiles: [setup]
+    entrypoint: ["/opt/dealora/bin/dealora", "setup"]
+    command: []
+    stdin_open: true
+    tty: true
+
+volumes:
+  dealora-data:

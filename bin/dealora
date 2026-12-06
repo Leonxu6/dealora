@@ -11,9 +11,9 @@
 #   dealora uninstall                                remove what install.sh put in ~/.dealora
 #
 # Options before the command:
-#   --hermes-home PATH   the Hermes installation she lives in (default: the one install.sh set up,
-#                        ~/.dealora/hermes). `dealora --hermes-home ~/.hermes status` looks after an
-#                        employee in an existing Hermes installation.
+#   --hermes-home PATH   the Hermes installation she lives in (default: $DEALORA_HERMES_HOME, else
+#                        the one install.sh set up, ~/.dealora/hermes). `dealora --hermes-home
+#                        ~/.hermes status` looks after an employee in an existing Hermes installation.
 #   --profile NAME       her Hermes profile (default: dora)
 #
 # `dealora setup --help` lists the setup options.
@@ -38,7 +38,7 @@ usage() { sed -n '2,20p' "$self" | sed 's/^# \{0,1\}//'; }
 # Settings install.sh recorded: KEY=VALUE lines, read as text (never run).
 conf_get() { [ -f "$CONF" ] && sed -n "s/^$1=//p" "$CONF" | tail -n 1 || true; }
 
-ROOT="$(conf_get HERMES_HOME)"
+ROOT="${DEALORA_HERMES_HOME:-$(conf_get HERMES_HOME)}"
 PROFILE="$(conf_get PROFILE)"
 while [ $# -gt 0 ]; do
   case "$1" in

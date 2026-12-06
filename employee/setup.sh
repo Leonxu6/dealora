@@ -13,8 +13,8 @@
 #
 # Environment: PROFILE (default dora), HERMES_HOME (the Hermes installation, default ~/.hermes),
 # WEBHOOK_PORT (default: the one already set up, else 8644), WEBAPP_PORT (the workbench; default:
-# the one already set up, else 9120), DEEPSEEK_API_KEY (first run only; it is stored in the
-# profile's .env and nowhere else).
+# the one already set up, else 9120), WEBAPP_HOST and WEBAPP_PUBLIC_URL (containers),
+# DEEPSEEK_API_KEY (first run only; it is stored in the profile's .env and nowhere else).
 #
 # The company profile and the files made from it (SOUL.md, employee/skills, desk/knowledge) live
 # in the profile; the dealora plugin is linked from this repo. Settings you tuned are kept: only a
@@ -228,6 +228,9 @@ printf '{"url": "http://127.0.0.1:%s/p/%s/webhooks/%s-email-reply"}\n' "$WEBHOOK
   > "$DATA_DIR/webhook.json"
 host_cfg webapp.enabled true
 if [ -n "${WEBAPP_PORT:-}" ]; then host_cfg webapp.port "$WEBAPP_PORT"; fi
+# In a container the workbench listens on every interface, behind a password (see docker-compose.yml).
+if [ -n "${WEBAPP_HOST:-}" ]; then host_cfg webapp.host "$WEBAPP_HOST"; fi
+if [ -n "${WEBAPP_PUBLIC_URL:-}" ]; then host_cfg webapp.public_url "$WEBAPP_PUBLIC_URL"; fi
 
 # A conversation keeps the instructions it was created with. This asks every continuing one
 # (the main session above all) to rebuild them from the current SOUL.md and skills on its next turn.
