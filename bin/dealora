@@ -57,7 +57,7 @@ done
 COMMAND="$1"; shift
 
 ROOT="${ROOT:-$DEALORA_HOME/hermes}"
-case "$ROOT" in "~"*) ROOT="$HOME${ROOT#\~}" ;; esac
+case "$ROOT" in \~*) ROOT="$HOME${ROOT#\~}" ;; esac
 PROFILE="${PROFILE:-dora}"
 export HERMES_HOME="$ROOT"
 PROFILE_HOME="$ROOT/profiles/$PROFILE"
@@ -122,7 +122,9 @@ cmd_start() {
     say "starting her gateway (log: $GATEWAY_OUT)"
     (
       [ -n "$dist" ] && export HERMES_WEBAPP_DIST="$dist"
-      cd /tmp && nohup bash "$REPO/employee/scripts/run_gateway.sh" >> "$GATEWAY_OUT" 2>&1 &
+      cd /tmp || exit 1
+      # $! is then the runner itself (nohup execs it), so dealora stop reaches its trap.
+      nohup bash "$REPO/employee/scripts/run_gateway.sh" >> "$GATEWAY_OUT" 2>&1 &
       echo $! > "$PIDFILE"
     )
   fi
