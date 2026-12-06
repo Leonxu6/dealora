@@ -36,6 +36,17 @@ TEXT: dict[str, dict[str, Any]] = {
         "zh": ["继续跟进", "结案"],
         "en": ["Keep working it", "Close it"],
     },
+    # The daily review the system keeps on her agenda (stored under its own fixed title).
+    "daily_review.title": {
+        "zh-hant": "每日復盤",
+        "zh": "每日复盘",
+        "en": "Daily review",
+    },
+    "daily_review.note": {
+        "zh-hant": "系統每天定時提醒",
+        "zh": "系统每天定时提醒",
+        "en": "A reminder the system sets every day",
+    },
 }
 
 

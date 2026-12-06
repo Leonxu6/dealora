@@ -84,3 +84,21 @@ def test_the_board_answers_in_the_shape_the_workbench_reads(board):
     # what the panels read off it
     assert board["running"][0]["doing"]["purpose"] == "Check whether Acme is hiring salespeople"
     assert board["doing"]["origin"] == "boss" and board["timezone"] == "Asia/Hong_Kong"
+
+
+def test_the_daily_review_reads_in_the_bosss_language(store, monkeypatch, tmp_path):
+    """The system keeps the daily review on her agenda under a fixed title; the boss reads it in
+    his own language. An item she wrote herself stays as she wrote it."""
+    from dealora import scheduler
+    monkeypatch.setattr(core, "_store", store)
+    monkeypatch.setattr(core, "_ctx", None)
+    monkeypatch.setattr(core, "_settings", {"language": "en"})
+    monkeypatch.setattr(core, "_home", tmp_path)
+    monkeypatch.setattr(core, "_engine", None)
+    store.agenda_add(scheduler.REVIEW_TITLE, "2026-12-08T18:00:00+08:00", kind="recurring", recur="daily@18:00",
+                     skill="daily-review", created_by="system", note="系统每天定时提醒")
+    store.agenda_add("复盘 Acme 的回信", "2026-12-08T19:00:00+08:00", note="her own")
+    assert [item["title"] for item in rpc.board({})["upcoming"]] == ["Daily review", "复盘 Acme 的回信"]
+    scheduled = [task for task in rpc.tasks({})["tasks"] if task["status"] == "scheduled"]
+    assert [(task["title"], task["body"]) for task in scheduled] == [
+        ("Daily review", "A reminder the system sets every day"), ("复盘 Acme 的回信", "her own")]

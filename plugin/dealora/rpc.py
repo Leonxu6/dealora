@@ -116,12 +116,22 @@ def _company_ref(row: dict[str, Any]) -> dict[str, Any] | None:
     return {"id": row["company_id"], "name": row.get("company_name"), "slug": row.get("company_slug")}
 
 
+def _worded(item: dict[str, Any]) -> dict[str, Any]:
+    """An agenda item as the boss reads it: the daily review the system keeps there is stored under
+    a fixed title, worded here in the boss's language."""
+    if item.get("created_by") == "system" and item.get("title") == scheduler.REVIEW_TITLE:
+        lang = core.setting("language")
+        return {**item, "title": messages.text("daily_review.title", lang),
+                "note": messages.text("daily_review.note", lang)}
+    return item
+
+
 def tasks(params: dict, **kwargs: Any) -> dict[str, Any]:
     """The workbench's task list, in the shape it had with kanban cards: reminders on the agenda
     are "scheduled", work orders are "running" / "done" / "blocked"."""
     s = store()
     out = []
-    for item in s.agenda_list(limit=300):
+    for item in map(_worded, s.agenda_list(limit=300)):
         out.append({"id": f"a_{item['id']}", "title": item["title"], "body": item.get("note") or "",
                     "status": "scheduled", "priority": 0, "created_at": item["created_at"], "started_at": None,
                     "completed_at": None, "result": None, "skills": [item["skill"]] if item.get("skill") else [],
@@ -210,7 +220,7 @@ def board(params: dict, **kwargs: Any) -> dict[str, Any]:
         "upcoming": [{"id": item["id"], "title": item["title"], "note": item.get("note"), "kind": item["kind"],
                       "due_at": item["due_at"], "status": item["status"], "recur": item.get("recur"),
                       "skill": item.get("skill"), "company": jobview.company_ref(item)}
-                     for item in s.agenda_list(limit=200)],
+                     for item in map(_worded, s.agenda_list(limit=200))],
         "recent": [jobview.summary(order) for order in finished],
     }
 
