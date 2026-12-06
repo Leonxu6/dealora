@@ -88,7 +88,7 @@ def test_the_board_answers_in_the_shape_the_workbench_reads(board):
 
 def test_the_daily_review_reads_in_the_bosss_language(store, monkeypatch, tmp_path):
     """The system keeps the daily review on her agenda under a fixed title; the boss reads it in
-    his own language. An item she wrote herself stays as she wrote it."""
+    their own language. An item she wrote herself stays as she wrote it."""
     from dealora import scheduler
     monkeypatch.setattr(core, "_store", store)
     monkeypatch.setattr(core, "_ctx", None)
@@ -102,3 +102,25 @@ def test_the_daily_review_reads_in_the_bosss_language(store, monkeypatch, tmp_pa
     scheduled = [task for task in rpc.tasks({})["tasks"] if task["status"] == "scheduled"]
     assert [(task["title"], task["body"]) for task in scheduled] == [
         ("Daily review", "A reminder the system sets every day"), ("复盘 Acme 的回信", "her own")]
+
+
+def test_the_follow_up_after_an_email_reads_in_the_bosss_language(store, company, monkeypatch, tmp_path):
+    """After each email the system puts a follow-up on her agenda and a next step on the company, in
+    the words she reads; the boss's screens word both in the boss's language."""
+    import json
+    from dealora import tools
+    monkeypatch.setattr(core, "_store", store)
+    monkeypatch.setattr(core, "_ctx", None)
+    monkeypatch.setattr(core, "_settings", {"language": "en"})
+    monkeypatch.setattr(core, "_home", tmp_path)
+    monkeypatch.setattr(core, "_engine", None)
+    sent = json.loads(tools.HANDLERS["email_send"]({"company": company["slug"], "subject": "Hello", "body": "Dora here",
+                                                     "kind": "first"}))
+    assert sent["follow_up"]["title"].startswith("跟进 Acme Ltd")          # she reads her own words
+    upcoming = [item for item in rpc.board({})["upcoming"] if item["kind"] == "follow_up"]
+    assert [(item["title"], item["note"]) for item in upcoming] == [
+        ("Follow up with Acme Ltd if no reply", "If they have not replied by then, she follows up.")]
+    detail = rpc.company({"company": company["slug"]})
+    assert detail["company"]["next_action"] == "Waiting for a reply; follow up if none"
+    assert [item["title"] for item in detail["agenda"]] == ["Follow up with Acme Ltd if no reply"]
+    assert store.get_company(company["id"])["next_action"].startswith("等回复；")   # stored as she reads it

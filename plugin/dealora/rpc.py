@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from . import (clock, core, daylog, hermes_bridge, inbox as inbox_events, jobview, messages, purpose, scheduler,
-               worklog as worklog_file)
+               tools, worklog as worklog_file)
 from .core import store
 
 
@@ -82,9 +82,9 @@ def company(params: dict, **kwargs: Any) -> dict[str, Any]:
                 notes = path.read_text(encoding="utf-8")[:60_000]
         except OSError:
             notes = None
-    return {"company": record, "history": s.company_events(record["id"], limit=100),
+    return {"company": _next_step(record), "history": s.company_events(record["id"], limit=100),
             "emails": s.thread(record["id"]), "notes": notes,
-            "agenda": s.agenda_list(company_id=record["id"]),
+            "agenda": [_worded(item) for item in s.agenda_list(company_id=record["id"])],
             "work_orders": s.work_order_list(company_id=record["id"], limit=20),
             "jobs": [jobview.summary(order) for order in _company_jobs(s, record)],
             "decisions": [d for d in s.decision_list() if d["company_id"] == record["id"]]}
@@ -117,13 +117,31 @@ def _company_ref(row: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _worded(item: dict[str, Any]) -> dict[str, Any]:
-    """An agenda item as the boss reads it: the daily review the system keeps there is stored under
-    a fixed title, worded here in the boss's language."""
-    if item.get("created_by") == "system" and item.get("title") == scheduler.REVIEW_TITLE:
-        lang = core.setting("language")
+    """An agenda item as the boss reads it. The reminders the system adds by itself (the daily
+    review, the follow-up after each email) are stored in the words she reads; they are worded
+    here in the boss's language."""
+    if item.get("created_by") != "system":
+        return item
+    lang = core.setting("language")
+    if item.get("title") == scheduler.REVIEW_TITLE:
         return {**item, "title": messages.text("daily_review.title", lang),
                 "note": messages.text("daily_review.note", lang)}
+    variant = next((name for name, note in tools.FOLLOW_UP_NOTES.items()
+                    if f"（{note}）" in (item.get("title") or "")), None)
+    if item.get("kind") == "follow_up" and variant:
+        return {**item, "title": messages.text(f"follow_up.{variant}.title", lang, company=item.get("company_name") or ""),
+                "note": messages.text(f"follow_up.{variant}.note", lang)}
     return item
+
+
+def _next_step(company: dict[str, Any]) -> dict[str, Any]:
+    """The company's next step as the boss reads it: the one the system sets after an email is worded
+    in the boss's language; one she wrote herself is hers."""
+    variant = next((name for name, note in tools.FOLLOW_UP_NOTES.items()
+                    if company.get("next_action") == f"等回复；{note}"), None)
+    if not variant:
+        return company
+    return {**company, "next_action": messages.text(f"follow_up.{variant}.next", core.setting("language"))}
 
 
 def tasks(params: dict, **kwargs: Any) -> dict[str, Any]:

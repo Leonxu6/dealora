@@ -207,9 +207,9 @@ def email_send(args: dict, **kwargs: Any) -> str:
     sent_count = sum(1 for m in thread if m["direction"] == "out")
     follow_ups_sent = sum(1 for m in thread if m["direction"] == "out" and m["kind"] == "follow_up")
     if kind != "reply" and follow_ups_sent >= 2:
-        note = "已经跟进过两次：到期仍没回就结案"
+        note = FOLLOW_UP_NOTES["last"]
     else:
-        note = "到期没回就跟进" if kind != "reply" else "对方回过信，到期没再回就跟进一次"
+        note = FOLLOW_UP_NOTES["first"] if kind != "reply" else FOLLOW_UP_NOTES["after_reply"]
     now = core.now()
     reminder = s.agenda_add(
         f"跟进 {company['name']}（{note}）", core.iso(now + timedelta(hours=core.follow_up_hours())),
@@ -223,6 +223,16 @@ def email_send(args: dict, **kwargs: Any) -> str:
     s.update_company(company["id"], **updates)
     return json_out(sent=True, email_id=email["id"], to=to,
                     follow_up={k: reminder[k] for k in ("id", "title", "due_at")})
+
+
+# What the follow-up the system schedules after each email is for, as she reads it. The title is
+# "跟进 <company>（<note>）" and the company's next step "等回复；<note>"; the workbench words both
+# in the boss's language (rpc.py).
+FOLLOW_UP_NOTES = {
+    "first": "到期没回就跟进",
+    "after_reply": "对方回过信，到期没再回就跟进一次",
+    "last": "已经跟进过两次：到期仍没回就结案",
+}
 
 
 @_guard
