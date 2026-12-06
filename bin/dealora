@@ -152,7 +152,7 @@ cmd_open() {
   )" || true
   [ -n "$link" ] || die "no sign-in link (is she running? dealora status)"
   echo "  workbench: $link"
-  echo "  (the link works once; run dealora open for a new one)"
+  echo "  (the link works once, within a minute; run dealora open for a new one)"
   if [ "$print" = 0 ]; then
     if command -v open >/dev/null 2>&1; then open "$link"
     elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$link" >/dev/null 2>&1 || true

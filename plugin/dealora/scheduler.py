@@ -21,7 +21,7 @@ from typing import Any, Callable
 
 from . import inbox, messages
 from .clock import TZ
-from .store import Store
+from .store import Store, parse_iso
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +87,7 @@ class Engine:
         self.store.meta_set("scheduler_problems", "；".join(self.problems))
         self._recover_cut_turn(self.store.turn_running())
         self.store.turns_close_stale()
+        self._name_shutdown_interruptions()
         lost = self.store.work_orders_running()
         for order in lost:
             self.store.work_order_update(order["id"], status="lost", finished_at=self._iso(),
@@ -99,6 +100,19 @@ class Engine:
         starts = json.loads(self.store.meta_get("scheduler_starts", "[]") or "[]")
         self.store.meta_set("scheduler_starts", json.dumps((starts + [self._iso()])[-50:]))
         logger.info("dealora: scheduler booted (lost work orders: %d, problems: %s)", len(lost), self.problems or "none")
+
+    def _name_shutdown_interruptions(self) -> None:
+        """Sub-agents the runtime stopped while the gateway shut down end as "interrupted", the same
+        status as a job someone stops by hand, so they would read as stopped early. Those that ended
+        in the dead process's last moments (from its last heartbeat on) were the restart."""
+        beat = self.store.meta_get("scheduler_heartbeat")
+        if not beat:
+            return
+        since = parse_iso(beat) - timedelta(seconds=30)
+        for order in self.store.work_order_list(status="failed", limit=50):
+            if (order.get("reason") == "stopped_early" and "（interrupted）" in (order.get("note") or "")
+                    and order.get("finished_at") and parse_iso(order["finished_at"]) >= since):
+                self.store.work_order_update(order["id"], reason="restart", note="网关重启时它还在跑，已中断")
 
     def _recover_cut_turn(self, turn: dict[str, Any] | None) -> None:
         """The turn the dead process was in the middle of. An inbox event comes back by itself

@@ -318,6 +318,18 @@ def test_boot_closes_what_the_dead_process_left_running(engine, store, bridge, c
     assert store.work_order_get(order["id"])["problem_event"] == event["id"]
 
 
+def test_jobs_the_shutdown_interrupted_read_as_the_restart(engine, store, clock):
+    store.meta_set("scheduler_heartbeat", clock.iso(-1))           # the dead process's last tick
+    cut = store.work_order_add("调研 Acme", "调研 Acme")
+    stopped = store.work_order_add("找联系人", "找联系人")
+    for order, finished in ((cut, clock.iso(-0.5)), (stopped, clock.iso(-90))):
+        store.work_order_update(order["id"], status="failed", reason="stopped_early", finished_at=finished,
+                                note="子 agent 没有正常结束（interrupted）")
+    engine.boot()
+    assert store.work_order_get(cut["id"])["reason"] == "restart"
+    assert store.work_order_get(stopped["id"])["reason"] == "stopped_early"      # stopped long before
+
+
 def test_event_in_flight_survives_a_restart(store, bridge, clock, settings, tmp_path):
     first = Engine(store, bridge, tmp_path, lambda key: settings[key], now=clock.now)
     event = inbox.add(store, "reply", "回信", "读信")
