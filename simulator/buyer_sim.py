@@ -207,6 +207,12 @@ def make_persona(company: dict[str, Any], to_addr: str, reaction: str) -> dict[s
     return persona
 
 
+def answer_subject(subject: str) -> str:
+    """The subject of an answer to this email: one "Re:", as a mail client writes it."""
+    subject = (subject or "").strip()
+    return subject if subject.lower().startswith("re:") else f"Re: {subject}"
+
+
 def write_reply(company: dict[str, Any], persona: dict[str, Any], thread: list[dict[str, Any]], stance: str) -> dict[str, str]:
     lines = []
     for mail in thread[-6:]:
@@ -225,7 +231,7 @@ def write_reply(company: dict[str, Any], persona: dict[str, Any], thread: list[d
         'Return JSON: {"subject": "...", "body": "..."}'
     )
     reply = chat([{"role": "user", "content": prompt}], max_tokens=1500)
-    return {"subject": str(reply.get("subject") or "Re: " + thread[-1]["subject"]), "body": str(reply["body"])}
+    return {"subject": str(reply.get("subject") or answer_subject(thread[-1]["subject"])), "body": str(reply["body"])}
 
 
 # ---------------------------------------------------------------- decisions
@@ -415,7 +421,7 @@ def cmd_reply(store: Store, company_ref: str, body: str, subject: str | None) ->
     if not outbound:
         raise SystemExit(f"Dora has not emailed {company['name']} yet")
     last = outbound[-1]
-    reply = deliver(store, company, last, {"subject": subject or "Re: " + last["subject"], "body": body},
+    reply = deliver(store, company, last, {"subject": subject or answer_subject(last["subject"]), "body": body},
                     from_addr=last["to_addr"])
     with store.connect() as db:
         db.execute("UPDATE sim_queue SET status = 'superseded' WHERE email_id = ? AND status = 'scheduled'", (last["id"],))

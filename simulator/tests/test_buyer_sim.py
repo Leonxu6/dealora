@@ -234,6 +234,13 @@ def test_a_reply_by_hand_needs_the_buyers_words(home, store, company, monkeypatc
 
     buyer_sim.cmd_reply(store, company["name"], "Can you do Friday?", None)
     assert len(sent) == 1 and store.get_email(sent[0])["body"] == "Can you do Friday?"
+    assert store.get_email(sent[0])["subject"] == "Re: Beans for your bakes"
+
+
+def test_an_answer_carries_one_re():
+    assert buyer_sim.answer_subject("Beans for your bakes") == "Re: Beans for your bakes"
+    assert buyer_sim.answer_subject("Re: Beans for your bakes") == "Re: Beans for your bakes"
+    assert buyer_sim.answer_subject("RE: Beans") == "RE: Beans"
 
 
 def test_one_tick_decides_then_delivers_when_due(home, store, company, monkeypatch):
