@@ -32,7 +32,7 @@ export const en: ProductText = {
     researched: 'Researched',
     emailed: 'Emails sent',
     replies: 'Replies',
-    demos: 'Demos booked'
+    demos: 'Meetings booked'
   },
   composer: {
     placeholder: 'Message Dora',
@@ -173,7 +173,7 @@ export const en: ProductText = {
     needs_contact: 'Contact needed',
     emailed: 'Emailed',
     replied: 'Replied',
-    demo_booked: 'Demo booked',
+    demo_booked: 'Meeting booked',
     parked: 'On hold',
     closed: 'Closed'
   },

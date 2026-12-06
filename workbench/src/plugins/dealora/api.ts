@@ -81,7 +81,7 @@ export const STAGE_LABEL: Record<Stage, string> = {
   needs_contact: '待补联系方式',
   emailed: '已发信',
   replied: '已回复',
-  demo_booked: '约到演示',
+  demo_booked: '约到会议',
   parked: '暂时搁置',
   closed: '结案'
 }

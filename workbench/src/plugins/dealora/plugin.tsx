@@ -50,7 +50,7 @@ function TodayStatus() {
       <span>调研 {t.researched}</span>
       <span>发信 {t.emails_first + t.emails_follow_up}</span>
       <span>回复 {t.replies}</span>
-      <span>演示 {t.demos}</span>
+      <span>会议 {t.demos}</span>
       {data.unhandled_emails ? <span className="text-emerald-500">未处理回信 {data.unhandled_emails}</span> : null}
     </span>
   )

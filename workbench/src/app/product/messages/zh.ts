@@ -32,7 +32,7 @@ export const zh: ProductText = {
     researched: '调研',
     emailed: '发信',
     replies: '回复',
-    demos: '约到演示'
+    demos: '约到会议'
   },
   composer: {
     placeholder: '给 Dora 发消息',
@@ -173,7 +173,7 @@ export const zh: ProductText = {
     needs_contact: '待补联系方式',
     emailed: '已发信',
     replied: '已回复',
-    demo_booked: '已约演示',
+    demo_booked: '已约会议',
     parked: '暂时搁置',
     closed: '已结案'
   },

@@ -32,7 +32,7 @@ export const zhHant = {
     researched: '調研',
     emailed: '發信',
     replies: '回覆',
-    demos: '約到演示'
+    demos: '約到會議'
   },
   composer: {
     placeholder: '傳訊息給 Dora',
@@ -173,7 +173,7 @@ export const zhHant = {
     needs_contact: '待補聯絡方式',
     emailed: '已發信',
     replied: '已回覆',
-    demo_booked: '已約演示',
+    demo_booked: '已約會議',
     parked: '暫時擱置',
     closed: '已結案'
   },

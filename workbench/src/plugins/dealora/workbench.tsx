@@ -98,7 +98,7 @@ function Header() {
           <span>调研 {today.researched}</span>
           <span>发信 {today.emails_first + today.emails_follow_up}</span>
           <span>回复 {today.replies}</span>
-          <span>演示 {today.demos}</span>
+          <span>会议 {today.demos}</span>
           {overview?.spend_today ? <span>花费 ${overview.spend_today.usd.toFixed(3)}</span> : null}
         </div>
       ) : null}
