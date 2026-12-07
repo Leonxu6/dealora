@@ -1,0 +1,11 @@
+name: Idea
+description: Something she should be able to do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need
+      description: The situation and what you would like her (or the workbench) to do. A real example helps most.
+    validations:
+      required: true
