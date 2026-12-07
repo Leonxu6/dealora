@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-label="Dealora: an AI sales employee who works around the clock">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0a0e16"/>
+      <stop offset="1" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="spine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0"/>
+      <stop offset="0.25" stop-color="#22d3ee" stop-opacity="0.9"/>
+      <stop offset="0.75" stop-color="#a78bfa" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#a78bfa" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#1f2937" stroke-width="1"/>
+    </pattern>
+    <radialGradient id="glow" cx="0.78" cy="0.5" r="0.45">
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="320" fill="url(#bg)"/>
+  <rect width="1280" height="320" fill="url(#grid)" opacity="0.55"/>
+  <rect width="1280" height="320" fill="url(#glow)"/>
+
+  <!-- the event spine: one queue, events arriving around the clock -->
+  <path d="M640 226 H1240" stroke="url(#spine)" stroke-width="2"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#9ca3af">
+    <g transform="translate(700 226)"><circle r="6" fill="#22d3ee"/><text x="-26" y="-16">reply</text><text x="-20" y="28" fill="#4b5563">02:14</text></g>
+    <g transform="translate(820 226)"><circle r="6" fill="#60a5fa"/><text x="-26" y="-16">helper</text><text x="-20" y="28" fill="#4b5563">09:41</text></g>
+    <g transform="translate(940 226)"><circle r="6" fill="#818cf8"/><text x="-30" y="-16">decision</text><text x="-20" y="28" fill="#4b5563">16:00</text></g>
+    <g transform="translate(1060 226)"><circle r="6" fill="#a78bfa"/><text x="-22" y="-16">review</text><text x="-20" y="28" fill="#4b5563">18:00</text></g>
+    <g transform="translate(1180 226)"><circle r="6" fill="#c084fc" opacity="0.7"/><text x="-14" y="-16">idle</text><text x="-20" y="28" fill="#4b5563">23:30</text></g>
+  </g>
+
+  <g font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="72" y="140" font-size="76" font-weight="700" fill="#f9fafb" letter-spacing="-2">Dealora</text>
+    <text x="76" y="186" font-size="24" fill="#d1d5db">An AI sales employee who works around the clock.</text>
+    <text x="76" y="222" font-size="17" fill="#6b7280">Finds · researches · writes · follows up · reports to you</text>
+  </g>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14" fill="#22d3ee">
+    <text x="76" y="276">$ curl -fsSL …/install.sh | bash</text>
+  </g>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#4b5563">
+    <text x="700" y="96">event spine · next-step invariant · job governor</text>
+    <text x="700" y="120">purpose channel · boss protocol · synthetic market</text>
+  </g>
+</svg>
