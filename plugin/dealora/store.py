@@ -161,6 +161,12 @@ def now_iso() -> str:
     return ops_store._now()
 
 
+def answer_subject(subject: str) -> str:
+    """The subject of an answer to this email: one "Re:", as a mail client writes it."""
+    subject = (subject or "").strip()
+    return subject if subject.lower().startswith("re:") else f"Re: {subject}"
+
+
 def parse_iso(value: str) -> datetime:
     """Parse ISO-8601; a value without an offset is read as the employee's local time."""
     dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
@@ -434,6 +440,13 @@ class Store(OpsMixin):
             email_id = cur.lastrowid
             self._event(db, company["id"], "email_in", {"email_id": email_id, "subject": subject})
             return dict(db.execute("SELECT * FROM emails WHERE id = ?", (email_id,)).fetchone())
+
+    def supersede_simulated_reply(self, email_id: int) -> int:
+        """A reply to this outbound email was written by hand: the simulated buyer's own reply,
+        still waiting for its time, is not sent as well. Returns how many were called off."""
+        with self.connect() as db:
+            return db.execute("UPDATE sim_queue SET status = 'superseded' WHERE email_id = ? AND status = 'scheduled'",
+                              (email_id,)).rowcount
 
     def mark_email_handled(self, email_id: int, intent: str | None = None) -> None:
         if intent and intent not in REPLY_INTENTS:

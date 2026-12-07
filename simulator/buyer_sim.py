@@ -41,7 +41,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "plugin"))
 
 from dealora.clock import TZ  # noqa: E402
-from dealora.store import Store, default_db_path, now_iso, parse_iso, profile_home  # noqa: E402
+from dealora.store import Store, answer_subject, default_db_path, now_iso, parse_iso, profile_home  # noqa: E402
 
 MAX_INBOUND_PER_COMPANY = 4
 
@@ -207,12 +207,6 @@ def make_persona(company: dict[str, Any], to_addr: str, reaction: str) -> dict[s
     return persona
 
 
-def answer_subject(subject: str) -> str:
-    """The subject of an answer to this email: one "Re:", as a mail client writes it."""
-    subject = (subject or "").strip()
-    return subject if subject.lower().startswith("re:") else f"Re: {subject}"
-
-
 def write_reply(company: dict[str, Any], persona: dict[str, Any], thread: list[dict[str, Any]], stance: str) -> dict[str, str]:
     lines = []
     for mail in thread[-6:]:
@@ -299,8 +293,9 @@ def _webhook_target() -> tuple[str, str | None]:
 
 
 def notify_hermes(company: dict[str, Any], reply: dict[str, Any]) -> None:
-    """Tell Hermes a reply arrived (signed webhook). If it can't be reached, the employee
-    still finds the mail in its inbox at the next heartbeat."""
+    """Tell Hermes a reply arrived (signed webhook). If it can't be reached, the reply still
+    sits in the mailbox, unread, and her status line counts it, but no event is raised for it:
+    the failure is only in simulator.log."""
     url, secret = _webhook_target()
     payload = json.dumps({
         "event_type": "email.reply",
@@ -423,8 +418,7 @@ def cmd_reply(store: Store, company_ref: str, body: str, subject: str | None) ->
     last = outbound[-1]
     reply = deliver(store, company, last, {"subject": subject or answer_subject(last["subject"]), "body": body},
                     from_addr=last["to_addr"])
-    with store.connect() as db:
-        db.execute("UPDATE sim_queue SET status = 'superseded' WHERE email_id = ? AND status = 'scheduled'", (last["id"],))
+    store.supersede_simulated_reply(last["id"])
     log("manual_reply", company=company["name"], reply_id=reply["id"])
 
 

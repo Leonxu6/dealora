@@ -10,6 +10,7 @@ from typing import Any
 from . import (clock, core, daylog, hermes_bridge, inbox as inbox_events, jobview, messages, purpose, scheduler,
                tools, worklog as worklog_file)
 from .core import store
+from .store import answer_subject
 
 
 def _today_start_iso() -> str:
@@ -419,8 +420,9 @@ def buyer_reply(params: dict, **kwargs: Any) -> dict[str, Any]:
     if not body:
         raise ValueError("body is required")
     reply = s.receive_email(record["id"], from_addr=last["to_addr"], to_addr=last["from_addr"],
-                            subject=str(params.get("subject") or ("Re: " + last["subject"])),
+                            subject=str(params.get("subject") or answer_subject(last["subject"])),
                             body=body, in_reply_to=last["id"])
+    s.supersede_simulated_reply(last["id"])
     event = inbox_events.reply_arrived(s, reply["id"])
     return {"email_id": reply["id"], "event_id": event and event["id"]}
 
