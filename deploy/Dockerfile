@@ -20,5 +20,7 @@ FROM ${HERMES_IMAGE}
 COPY --chown=10000:10000 . /opt/dealora
 COPY --from=workbench --chown=10000:10000 /dist /opt/dealora/workbench/dist
 # HERMES_HOME is /opt/data, the image's data volume: her profile, records and notes live there.
+# DEALORA_DOCKER: the dealora command names the docker compose steps instead of its own start.
 ENV DEALORA_HERMES_HOME=/opt/data \
-    HERMES_WEBAPP_DIST=/opt/dealora/workbench/dist
+    HERMES_WEBAPP_DIST=/opt/dealora/workbench/dist \
+    DEALORA_DOCKER=1

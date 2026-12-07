@@ -102,7 +102,9 @@ cmd_setup() {
     mkdir -p "$DEALORA_HOME" && printf 'HERMES_HOME=%s\nPROFILE=%s\n' "$ROOT" "$PROFILE" > "$CONF"
   fi
   [ -n "${DEALORA_FROM_INSTALL:-}" ] && return 0      # the installer says what comes next
-  if running; then
+  if [ -n "${DEALORA_DOCKER:-}" ]; then               # the image's: she runs in the dealora service
+    say "next: docker compose up -d dealora (if she is already running: docker compose restart dealora)"
+  elif running; then
     say "she is running: dealora restart, for the new settings to take effect"
   else
     say "next: dealora start"
