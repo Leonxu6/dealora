@@ -129,8 +129,7 @@ cmd_start() {
       echo $! > "$PIDFILE"
     )
   fi
-  local i
-  for i in $(seq 1 90); do
+  for _ in $(seq 1 90); do
     answering && break
     running || die "the gateway stopped; see dealora logs"
     sleep 1
