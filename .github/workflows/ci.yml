@@ -129,17 +129,30 @@ jobs:
             --set "company.sells=Specialty coffee beans for cafés and bakeries" \
             --set "company.customers=Independent cafés and bakeries" \
             --set company.region=Singapore --set boss_language=en
-      - name: She starts, and the workbench answers behind the password
+      - name: She starts, and the workbench opens after signing in
         run: |
           docker compose up -d dealora
+          base=http://127.0.0.1:9120
           code=000
           for _ in $(seq 1 60); do
-            code="$(curl -s -o /dev/null -w '%{http_code}' -u boss:ci-password http://127.0.0.1:9120/ || true)"
+            code="$(curl -s -o /dev/null -w '%{http_code}' "$base/login" || true)"
             [ "$code" = 200 ] && break
             sleep 3
           done
+          echo "sign-in page: $code"
           test "$code" = 200
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9120/)" = 401
+          # Signed out, the workbench sends the browser to the runtime's sign-in page.
+          signed_out="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$base/")"
+          echo "workbench, signed out: $signed_out"
+          case "$signed_out" in '302 '*/login*) ;; *) exit 1 ;; esac
+          # The page's form posts this: user "boss", the password from .env.
+          sign_in() {
+            curl -s -o /dev/null -w '%{http_code}' -c cookies.txt -H 'Content-Type: application/json' \
+              -d "{\"provider\": \"basic\", \"username\": \"boss\", \"password\": \"$1\"}" "$base/auth/password-login"
+          }
+          test "$(sign_in not-the-password)" = 401
+          test "$(sign_in ci-password)" = 200
+          curl -fsS -b cookies.txt "$base/" | grep -q '<title>Dealora'
           docker compose exec -T -u hermes dealora /opt/dealora/bin/dealora doctor | tee doctor.txt || true
           grep -q 'dealora plugin linked' doctor.txt
           grep -q 'gateway running' doctor.txt
