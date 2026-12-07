@@ -95,7 +95,7 @@ FIRST=0
 
 if [ ! -d "$HOME_DIR" ]; then
   say "creating profile $PROFILE"
-  run_hermes profile create "$PROFILE" --description "AI 销售员工：24 小时找客户、调研、写信、跟进" >/dev/null
+  run_hermes profile create "$PROFILE" --description "AI sales employee: finds customers, researches them, writes to them and follows up, around the clock" >/dev/null
 fi
 
 say "company profile"
