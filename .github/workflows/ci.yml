@@ -124,11 +124,15 @@ jobs:
           docker compose build
       - name: Set up a company, no questions
         run: |
+          set -o pipefail
           docker compose run --rm -T setup --yes --no-key \
             --set "company.name=Kopi Lane Roasters" \
             --set "company.sells=Specialty coffee beans for cafés and bakeries" \
             --set "company.customers=Independent cafés and bakeries" \
-            --set company.region=Singapore --set boss_language=en
+            --set company.region=Singapore --set boss_language=en 2>&1 | tee setup.txt
+          # It names the compose step that starts her, and the image's missing-pnpm notice stays out.
+          grep -q 'next: docker compose up -d dealora' setup.txt
+          test "$(grep -c 'install out of sync' setup.txt || true)" = 0
       - name: She starts, and the workbench opens after signing in
         run: |
           docker compose up -d dealora
