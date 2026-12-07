@@ -246,7 +246,10 @@ cmd_doctor() {
   else warn "gateway not running: dealora start"; fi
 
   if [ -n "$py" ] && [ -f "$PROFILE_HOME/plugin-data/dealora/dealora.db" ]; then
-    "$py" "$REPO/employee/scripts/status.py" "$PROFILE_HOME" | grep -E 'spent|scheduler' | sed 's/^  /  · /'
+    "$py" "$REPO/employee/scripts/status.py" "$PROFILE_HOME" | grep -E '^  (spent today|scheduler):' | sed 's/^  /  · /'
+    while IFS= read -r problem; do
+      [ -n "$problem" ] && bad "$problem"
+    done < <("$py" "$REPO/employee/scripts/status.py" "$PROFILE_HOME" --problems)
   fi
   [ "$PROBLEMS" = 0 ] && echo "No problems found." || { echo "$PROBLEMS problem(s) found."; exit 1; }
 }

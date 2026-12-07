@@ -224,15 +224,15 @@ def self_check(home: Path) -> list[str]:
         from tools import bot_live_delivery
         for name in ("deliver_to_live_owner", "find_canonical_live_owner", "read_delivery_result"):
             if not callable(getattr(bot_live_delivery, name, None)):
-                problems.append(f"Hermes 的 Bot Chat 投递接口缺少 {name}")
+                problems.append(f"the runtime's Bot Chat delivery has no {name}")
     except Exception as exc:
-        problems.append(f"Hermes 的 Bot Chat 投递模块加载失败：{exc}")
+        problems.append(f"the runtime's Bot Chat delivery module did not load: {exc}")
     try:
         import hermes_time
         if not callable(getattr(hermes_time, "get_timezone_name", None)):
-            problems.append("Hermes 的时区接口缺少 get_timezone_name")
+            problems.append("the runtime's time zone module has no get_timezone_name")
     except Exception as exc:
-        problems.append(f"Hermes 的时区模块加载失败：{exc}")
+        problems.append(f"the runtime's time zone module did not load: {exc}")
     state = Path(home) / "state.db"
     if state.exists():
         try:
@@ -244,7 +244,7 @@ def self_check(home: Path) -> list[str]:
                                                     "tool_name", "reasoning", "reasoning_content", "timestamp"})):
                     columns = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
                     if needed - columns:
-                        problems.append(f"会话库的 {table} 表缺少字段：{', '.join(sorted(needed - columns))}")
+                        problems.append(f"the session database's {table} table has no {', '.join(sorted(needed - columns))}")
         except sqlite3.Error as exc:
-            problems.append(f"会话库读不了：{exc}")
+            problems.append(f"the session database cannot be read: {exc}")
     return problems

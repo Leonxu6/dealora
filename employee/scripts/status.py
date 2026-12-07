@@ -43,7 +43,16 @@ def gather(home: Path, usd_cny: float) -> dict | None:
         "unread_replies": len(store.inbox(unread_only=True)),
         "open_decisions": len(store.decision_list()),
         "heartbeat_seconds_ago": None if age is None else round(age),
+        "problems": problems(store),
     }
+
+
+def problems(store: Store) -> list[str]:
+    """What stops her from being fed: the scheduler's start-up check of the runtime it relies on
+    (it feeds nothing while one fails), and a crashed turn it could not clear."""
+    found = [f"the scheduler feeds her nothing: {p}" for p in (store.meta_get("scheduler_problems") or "").split("; ") if p]
+    blocked = store.meta_get("lost_turns_note")
+    return found + ([blocked] if blocked else [])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -52,8 +61,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cap-cny", type=float)
     parser.add_argument("--usd-cny", type=float, default=7.2)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--problems", action="store_true", help="print only what is broken, one per line")
     args = parser.parse_args(argv)
     data = gather(args.home.expanduser(), args.usd_cny)
+    if args.problems:
+        print("\n".join((data or {}).get("problems") or []))
+        return 0
     if args.json:
         print(json.dumps(data, ensure_ascii=False))
         return 0
@@ -74,6 +87,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  waiting: {data['unread_replies']} unread replies, {data['open_decisions']} decisions for you")
     print("  scheduler: " + ("never ran" if beat is None else f"last tick {beat}s ago" if beat < 600
                              else f"silent for {beat // 60} min (is the gateway running?)"))
+    for problem in data["problems"]:
+        print(f"  problem: {problem}")
     return 0
 
 

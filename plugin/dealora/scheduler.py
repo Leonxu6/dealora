@@ -84,7 +84,7 @@ class Engine:
     def boot(self) -> None:
         """After a (re)start: nothing from the dead process is running any more."""
         self.problems = self.bridge.self_check(self.home)
-        self.store.meta_set("scheduler_problems", "；".join(self.problems))
+        self.store.meta_set("scheduler_problems", "; ".join(self.problems))
         self._recover_cut_turn(self.store.turn_running())
         self.store.turns_close_stale()
         self._name_shutdown_interruptions()
@@ -144,7 +144,8 @@ class Engine:
             logger.warning("dealora: acknowledged %d turn(s) lost in a gateway crash; the main session runs again", len(lost))
         else:
             logger.error("dealora: could not acknowledge lost turns, the main session stays blocked: %s", answer.get("error"))
-        self.store.meta_set("lost_turns_note", "" if answer.get("ok") else f"主会话被网关崩溃时中断的一轮卡住了，自动确认失败：{answer.get('error')}")
+        self.store.meta_set("lost_turns_note", "" if answer.get("ok") else
+                            f"a turn cut by a gateway crash blocks her main session, and acknowledging it failed: {answer.get('error')}")
 
     def ensure_review(self) -> None:
         """The daily review is a recurring reminder owned by the system."""
