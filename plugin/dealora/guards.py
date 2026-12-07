@@ -22,6 +22,8 @@ from .clock import TZ
 logger = logging.getLogger(__name__)
 
 HINT = "业务数据请用业务工具：company_*、email_*、agenda_*、decision_*、work_order_*、worklog_get。"
+# When the check itself breaks, the call is refused: these tools reach files, code and the shell.
+UNCHECKED = "这次调用没有执行：系统的安全检查出错了，没能确认它安全。换一种做法；一直这样就告诉老板。"
 
 # (pattern, what it is) checked against shell commands and code.
 _TEXT_RULES: tuple[tuple[re.Pattern[str], str], ...] = (

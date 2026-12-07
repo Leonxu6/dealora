@@ -230,6 +230,18 @@ def test_guarded_calls_are_blocked_and_logged(ctx, store):
     assert line["tool"] == "terminal" and line["child"] is False and "sqlite3" in line["args"]["command"]
 
 
+def test_a_guard_that_breaks_refuses_the_call(ctx, store, monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("a bug in the check")
+    monkeypatch.setattr(guards, "check", broken)
+
+    blocked = hooks.pre_tool_call(tool_name="terminal", args={"command": "ls notes"}, session_id=MAIN)
+
+    assert blocked == {"action": "block", "message": guards.UNCHECKED}
+    line = json.loads((core.data_dir() / "blocked.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+    assert line["tool"] == "terminal" and line["reason"] == guards.UNCHECKED
+
+
 def test_turn_end_checks_next_step_of_companies_the_turn_touched(ctx, store, company):
     start([user("把 Acme 标成已调研")])
     hooks.post_tool_call(tool_name="company_update", args={"company": "acme-ltd", "stage": "researched"},

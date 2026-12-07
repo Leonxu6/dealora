@@ -246,7 +246,11 @@ def pre_tool_call(tool_name: str = "", args: dict | None = None, session_id: str
             return {"action": "block", "message": (
                 "这个工具只有 Dora 能用：子 agent 不能改日程、不能向老板提问、不能再派子 agent。"
                 "把你的建议写进结果的 next_step_suggestion 或 needs_dora，由 Dora 决定。")}
-        reason = guards.check(tool_name, args, core.hermes_home())
+        try:
+            reason = guards.check(tool_name, args, core.hermes_home())
+        except Exception:
+            logger.exception("dealora: the guard could not check %s, so the call is refused", tool_name)
+            reason = guards.UNCHECKED
         if reason:
             guards.log_blocked(core.data_dir(), tool_name, args, reason, child=child, session_id=session_id)
             return {"action": "block", "message": reason}
@@ -260,6 +264,8 @@ def pre_tool_call(tool_name: str = "", args: dict | None = None, session_id: str
                 guards.log_blocked(core.data_dir(), tool_name, args, why, child=child, session_id=session_id)
             return verdict
     except Exception:
+        # Only the bookkeeping around a call gets here (the sub-agent rule, the dispatch governor):
+        # a bug in it must not stop all her work, so the call goes ahead and the error is logged.
         logger.exception("dealora: pre_tool_call failed open for %s", tool_name)
     return None
 
