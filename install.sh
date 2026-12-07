@@ -70,11 +70,13 @@ else
   fi
   if [ -d "$REPO/.git" ]; then
     say "updating Dealora to $VERSION"
-    git -C "$REPO" fetch -q --depth 1 origin "$VERSION" && git -C "$REPO" checkout -q --detach FETCH_HEAD
   else
     say "downloading Dealora $VERSION"
-    git clone -q --depth 1 --branch "$VERSION" "$DEALORA_REPO_URL" "$REPO"
+    # A clone of a release's tag would print git's whole detached-HEAD notice; fetching does not.
+    git init -q "$REPO" && git -C "$REPO" remote add origin "$DEALORA_REPO_URL"
   fi
+  { git -C "$REPO" fetch -q --depth 1 origin "$VERSION" && git -C "$REPO" checkout -q --detach FETCH_HEAD; } \
+    || die "could not get Dealora $VERSION from $DEALORA_REPO_URL"
   RELEASE="$VERSION"
 fi
 
