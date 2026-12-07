@@ -4,7 +4,7 @@
 #   cp .env.example .env              # then fill in DEEPSEEK_API_KEY and DEALORA_PASSWORD
 #   docker compose run --rm setup     # tell her about your company (once)
 #   docker compose up -d dealora      # she works; the workbench is on http://localhost:9120
-ARG HERMES_IMAGE=nousresearch/hermes-agent:0.23.5
+ARG HERMES_IMAGE=nousresearch/hermes-agent:v0.23.5
 
 # The workbench: the bundle in workbench/dist when this checkout has one (CI puts the one it built
 # there), else the release's prebuilt bundle.
