@@ -50,19 +50,27 @@ while [ $# -gt 0 ]; do
 done
 
 say() { printf '\033[36m→\033[0m %s\n' "$*"; }
-cfg() { (cd /tmp && "$HERMES" -p "$PROFILE" config set "$1" "$2" >/dev/null); }
+# The runtime, run from /tmp. Its Docker image ships without pnpm, which nothing in that image runs
+# (the image's own Dockerfile says so), and the runtime's install check reports it on every command.
+# That one line is dropped, so a setup in Docker does not print it forty times; everything else comes
+# through, and so does the runtime's exit status.
+IMAGE_NOTICE="install out of sync (pnpm: not installed or outdated) — this docker-managed install"
+run_hermes() {
+  (cd /tmp && { "$HERMES" "$@" 2>&1 1>&3 3>&- | { grep -vF "$IMAGE_NOTICE" || true; } >&2; exit "${PIPESTATUS[0]}"; } 3>&1)
+}
+cfg() { run_hermes -p "$PROFILE" config set "$1" "$2" >/dev/null; }
 # A default: written only when the profile has no value yet, so whatever was tuned stays.
-cfg_default() { (cd /tmp && "$HERMES" -p "$PROFILE" config get "$1" >/dev/null 2>&1) || cfg "$1" "$2"; }
+cfg_default() { run_hermes -p "$PROFILE" config get "$1" >/dev/null 2>&1 || cfg "$1" "$2"; }
 # A tunable setting: written on the profile's first setup, afterwards only when it has no value.
 # (A new profile already holds the runtime's own defaults, such as its default model, which
 # "only when unset" alone would keep.)
 tune() { if [ "$FIRST" = 1 ]; then cfg "$1" "$2"; else cfg_default "$1" "$2"; fi; }
-uncfg() { (cd /tmp && "$HERMES" -p "$PROFILE" config unset "$1" >/dev/null 2>&1) || true; }
-host_cfg() { (cd /tmp && "$HERMES" config set "$1" "$2" >/dev/null); }
-host_get() { (cd /tmp && "$HERMES" config get "$1" 2>/dev/null); }
+uncfg() { run_hermes -p "$PROFILE" config unset "$1" >/dev/null 2>&1 || true; }
+host_cfg() { run_hermes config set "$1" "$2" >/dev/null; }
+host_get() { run_hermes config get "$1" 2>/dev/null; }
 # The id of this profile's scheduled job with exactly this name, if there is one.
 job_id() {
-  (cd /tmp && "$HERMES" -p "$PROFILE" cron list 2>/dev/null || true) | awk -v want="$1" '
+  { run_hermes -p "$PROFILE" cron list 2>/dev/null || true; } | awk -v want="$1" '
     /^  [0-9a-f]+( |$)/ { id = $1 }
     /^    Name:/ { name = $0; sub(/^    Name: +/, "", name); if (name == want) print id }'
 }
@@ -87,7 +95,7 @@ FIRST=0
 
 if [ ! -d "$HOME_DIR" ]; then
   say "creating profile $PROFILE"
-  (cd /tmp && "$HERMES" profile create "$PROFILE" --description "AI 销售员工：24 小时找客户、调研、写信、跟进" >/dev/null)
+  run_hermes profile create "$PROFILE" --description "AI 销售员工：24 小时找客户、调研、写信、跟进" >/dev/null
 fi
 
 say "company profile"
@@ -100,7 +108,7 @@ mkdir -p "$HOME_DIR/desk/companies" "$HOME_DIR/desk/market" "$HOME_DIR/desk/revi
 say "dealora plugin"
 mkdir -p "$HOME_DIR/plugins"
 ln -sfn "$REPO/plugin/dealora" "$HOME_DIR/plugins/dealora"
-(cd /tmp && "$HERMES" -p "$PROFILE" plugins enable dealora >/dev/null)
+run_hermes -p "$PROFILE" plugins enable dealora >/dev/null
 
 say "settings"
 # From the company profile.
@@ -193,7 +201,7 @@ fi
 say "retiring the old heartbeat and daily-review jobs (the plugin's scheduler does both)"
 for name in "[bot:$PROFILE] 心跳" "[bot:$PROFILE] 每日复盘"; do
   for id in $(job_id "$name"); do
-    (cd /tmp && "$HERMES" -p "$PROFILE" cron remove "$id" >/dev/null)
+    run_hermes -p "$PROFILE" cron remove "$id" >/dev/null
   done
 done
 rm -f "$HOME_DIR/scripts/dealora_heartbeat.py"
@@ -203,8 +211,8 @@ mkdir -p "$HOME_DIR/scripts"   # cron scripts must live inside the profile
 sed -e "s#@REPO@#$REPO#" -e "s#@HOME@#$HOME_DIR#" "$REPO/employee/scripts/dealora_simulator_tick.py" \
   > "$HOME_DIR/scripts/dealora_simulator_tick.py"
 if [ -z "$(job_id "dealora-simulator (test)")" ]; then
-  (cd /tmp && "$HERMES" -p "$PROFILE" cron create "every 1m" --no-agent --script dealora_simulator_tick.py \
-    --deliver local --name "dealora-simulator (test)" >/dev/null)
+  run_hermes -p "$PROFILE" cron create "every 1m" --no-agent --script dealora_simulator_tick.py \
+    --deliver local --name "dealora-simulator (test)" >/dev/null
 fi
 
 # kanban.dispatch_profiles is an allow-list; with only the host on it, the shared dispatcher
@@ -215,9 +223,9 @@ if ! host_get kanban.dispatch_profiles >/dev/null; then
 fi
 # The plugin used to run on the host too, only to release employees' due cards.
 if [ "$(readlink "$ROOT/plugins/dealora" 2>/dev/null || true)" = "$REPO/plugin/dealora" ]; then
-  (cd /tmp && "$HERMES" plugins disable dealora >/dev/null 2>&1) || true
+  run_hermes plugins disable dealora >/dev/null 2>&1 || true
   rm -f "$ROOT/plugins/dealora"
-  (cd /tmp && "$HERMES" config unset plugins.entries.dealora >/dev/null 2>&1) || true
+  run_hermes config unset plugins.entries.dealora >/dev/null 2>&1 || true
 fi
 
 say "reply webhook and workbench on the host gateway"
@@ -244,7 +252,7 @@ if [ -n "${WEBAPP_PUBLIC_URL:-}" ]; then host_cfg webapp.public_url "$WEBAPP_PUB
 
 # A conversation keeps the instructions it was created with. This asks every continuing one
 # (the main session above all) to rebuild them from the current SOUL.md and skills on its next turn.
-(cd /tmp && "$HERMES" -p "$PROFILE" sessions refresh-prompts >/dev/null 2>&1) || true
+run_hermes -p "$PROFILE" sessions refresh-prompts >/dev/null 2>&1 || true
 
 say "done: she works for $(answer company.name); her profile is $PROFILE, at $HOME_DIR"
 if [ -e "$HOME_DIR/gateway.parked" ]; then
