@@ -94,12 +94,15 @@ else
   if [ -d "${HERMES_REPO_URL:-}" ]; then
     git -C "$HERMES_REPO_URL" show "$HERMES_SHA:scripts/install.sh" > "$installer"
   else
-    curl -fsSL "https://raw.githubusercontent.com/NousResearch/hermes-agent/$HERMES_SHA/scripts/install.sh" -o "$installer"
+    curl -fsSL "https://raw.githubusercontent.com/NousResearch/hermes-agent/$HERMES_SHA/scripts/install.sh" -o "$installer" \
+      || { rm -f "$installer"; die "could not download the agent runtime's installer (check the connection to GitHub)"; }
   fi
+  status=0
   HERMES_HOME="$ROOT" bash "$installer" --hermes-home "$ROOT" --commit "$HERMES_SHA" \
-    --non-interactive --skip-browser --skip-computer-use
+    --non-interactive --skip-browser --skip-computer-use || status=$?
   rm -f "$installer"
-  [ -x "$HERMES" ] || die "the agent runtime did not install (see $ROOT/logs/install.log)"
+  [ "$status" = 0 ] && [ -x "$HERMES" ] \
+    || die "the agent runtime did not install (its messages are above and in $ROOT/logs/install.log; run install.sh again to retry)"
 fi
 
 # ------------------------------------------------------------------------- the workbench
