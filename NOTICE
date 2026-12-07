@@ -1,0 +1,10 @@
+Dealora
+Copyright 2026 Leon Xu
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product runs on, and its workbench is built over, Hermes Agent and Hermes Desktop by Nous Research
+(https://github.com/NousResearch/hermes-agent), licensed under the MIT License. The upstream code is not
+included in this repository; workbench/patches/hermes-desktop.patch modifies it at build time, and the
+built workbench bundle contains it. The MIT License text is in workbench/LICENSE-HERMES and applies to
+that code and to the patch.
