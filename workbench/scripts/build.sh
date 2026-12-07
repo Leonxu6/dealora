@@ -65,7 +65,7 @@ find_pnpm() {  # $1 = wanted version
   if [ -x "$BUILD/pnpm/node_modules/.bin/pnpm" ] && [ "$("$BUILD/pnpm/node_modules/.bin/pnpm" --version)" = "$1" ]; then
     echo "$BUILD/pnpm/node_modules/.bin"; return
   fi
-  say "installing pnpm $1 for this build (into workbench/.build/pnpm)"
+  say "installing pnpm $1 for this build (into workbench/.build/pnpm)" >&2   # stdout is the answer
   npm install --silent --no-audit --no-fund --prefix "$BUILD/pnpm" "pnpm@$1" >/dev/null || return 1
   echo "$BUILD/pnpm/node_modules/.bin"
 }
