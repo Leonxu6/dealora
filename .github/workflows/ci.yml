@@ -86,8 +86,9 @@ jobs:
           dealora start --print
           dealora status
           link="$(dealora open --print | sed -n 's/^ *workbench: //p')"
-          test -n "$link"
-          curl -fsSL --noproxy '*' "$link" | grep -q '<title>Dealora'
+          case "$link" in *'/webapp/launch#ticket='*) ;; *) echo "no sign-in link: $link"; exit 1 ;; esac
+          # The link itself opens the runtime's hand-off page; the workbench is the bundle at the root.
+          curl -fsSL --noproxy '*' "${link%%/webapp/*}/" | grep -q '<title>Dealora'
           home="$HOME/.dealora/hermes/profiles/dora"
           grep -q 'Kopi Lane Roasters' "$home/SOUL.md"
           test -f "$home/plugin-data/dealora/dealora.db"
