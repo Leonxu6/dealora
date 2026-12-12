@@ -33,6 +33,11 @@ company once. From then on she plans her own work, sends helpers out in parallel
 write first emails, answers every reply herself, keeps every prospect moving, and comes back to you only with
 what needs you: a report, or a decision with her recommendation attached. She does not wait for you to log in, and she does not go home.
 
+<p align="center">
+  <img src="docs/images/night-shift.gif" alt="A pixel-art office through one night: Dora searches for companies, researches one, writes to it, answers a reply, and leaves one decision on the boss's desk for the morning" width="666"><br>
+  <sub>An illustration of one night, sped up. The company in it is made up, and in v0.1 her emails go to a simulated market.</sub>
+</p>
+
 ## A day with Dora
 
 | | |
