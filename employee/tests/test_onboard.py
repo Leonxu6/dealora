@@ -260,3 +260,26 @@ def test_command_line(tmp_path):
     assert run("get", str(tmp_path), "tz.label").stdout.strip() == "新加坡时间"
     failed = run("get", str(tmp_path), "company.nmae")
     assert failed.returncode == 1 and "no value" in failed.stderr
+
+
+@pytest.mark.parametrize("lang,saved_prefix,preset_marker,state_ok,error_prefix", [
+    ("zh-hant", "公司資料：", "預設 dealora", "正常", "設定："),
+    ("zh", "公司资料：", "预设 dealora", "正常", "设置："),
+    ("en", "company profile: ", "preset dealora", "ok", "onboard: "),
+])
+def test_non_interactive_cli_lines_are_translated(tmp_path, monkeypatch, capsys, lang, saved_prefix, preset_marker, state_ok, error_prefix):
+    monkeypatch.setattr(onboard.lines, "boss_language", lambda _home: lang)
+    assert onboard.main(["ask", str(tmp_path), "--preset", "dealora", "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert saved_prefix in out and preset_marker in out
+
+    assert onboard.main(["render", str(tmp_path)]) == 0
+    capsys.readouterr()
+
+    assert onboard.main(["show", str(tmp_path)]) == 0
+    show_out = capsys.readouterr().out
+    assert state_ok in show_out
+
+    assert onboard.main(["get", str(tmp_path), "company.nmae"]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith(error_prefix)
