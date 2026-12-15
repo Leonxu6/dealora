@@ -253,3 +253,16 @@ def test_a_reply_that_cannot_go_out_is_one_line_in_the_log(caplog, monkeypatch):
     expected, bug = caplog.records[-2:]
     assert expected.getMessage().endswith("did not go out: No WhatsApp bridge token at …; start the gateway once")
     assert expected.exc_info is None and bug.exc_info is not None
+
+
+def test_markdown_tables_become_readable_lines():
+    md = (
+        "| Buyer | Stage | Next |\n"
+        "| --- | --- | --- |\n"
+        "| **Team Maple** | replied | call on Friday |\n"
+        "| Acme | contacted | |\n"
+    )
+    assert whatsapp.from_markdown(md) == (
+        "*Team Maple* · stage: replied · next: call on Friday\n"
+        "Acme · stage: contacted\n"
+    )
