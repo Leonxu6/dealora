@@ -211,9 +211,12 @@ _BULLET = re.compile(r"^(\s*)[-*+]\s+")
 
 def from_markdown(text: str) -> str:
     """Her answer (written as Markdown for the workbench) in Telegram's HTML: bold, code, links,
-    headings as bold lines and bullets as •. Fenced code and tables stay as they are, escaped."""
+    headings as bold lines, bullets as • and tables as one line per row. Fenced code stays as
+    it is, escaped."""
+    from .markdown_tables import tables_to_lines
+
     out, fenced = [], False
-    for line in text.split("\n"):
+    for line in tables_to_lines(text).split("\n"):
         if line.lstrip().startswith("```"):
             fenced = not fenced
             continue
