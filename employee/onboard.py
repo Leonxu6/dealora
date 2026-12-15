@@ -773,8 +773,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "ask":
             answers = ask(home, args.preset, args.answers, args.set)
-            print(f"company profile: {answers_path(home)}"
-                  + (f" (preset {answers['preset']})" if answers.get("preset") else ""))
+            lang = lines.boss_language(home)
+            if answers.get("preset"):
+                print(lines.line("onboard_saved_preset", lang, path=answers_path(home), preset=answers["preset"]))
+            else:
+                print(lines.line("onboard_saved", lang, path=answers_path(home)))
         elif args.command == "render":
             report = render(home, force=args.force)
             lang = lines.boss_language(home)          # only what needs the boss's eye is said
@@ -784,16 +787,18 @@ def main(argv: list[str] | None = None) -> int:
                 print(lines.line("render_kept", lang, path=path, folder=employee_dir(home) / "pending"))
         elif args.command == "show":
             answers = load_answers(home)
+            lang = lines.boss_language(home)
             print(json.dumps(answers, ensure_ascii=False, indent=2))
             for path, state in status(home):
-                print(f"  {state:8} {path}")
+                label = lines.line(f"file_state_{state}", lang) if f"file_state_{state}" in lines.TEXT else state
+                print(f"  {label:8} {path}")
         elif args.command == "get":
             if args.key == "signature":                  # a list, as JSON, for the plugin's settings
                 print(json.dumps(signature_lines(load_answers(home)), ensure_ascii=False))
             else:
                 print(_value(context(load_answers(home)), args.key, "get"))
     except OnboardError as exc:
-        print(f"onboard: {exc}", file=sys.stderr)
+        print(lines.line("onboard_error", lines.boss_language(home), error=exc), file=sys.stderr)
         return 1
     return 0
 
