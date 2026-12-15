@@ -558,6 +558,10 @@ class Dealora:
             for line in report.splitlines():
                 if re.match(r"^  (Spent today|Scheduler):", line):
                     self.echo(f"  · {line[2:]}")
+
+        mainland_report = self.capture("scripts/mainland_check.py").strip()
+        if mainland_report:
+            self.info(mainland_report)
             for problem in self.capture("scripts/status.py", str(home), "--problems", "--lang", "en").splitlines():
                 if problem.strip():
                     self.bad(problem)
