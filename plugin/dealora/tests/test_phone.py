@@ -295,6 +295,33 @@ def test_a_tapped_option_is_the_bosss_decision_for_her_once(phone, store):
     assert telegram_bot.choose("dealora:picked") == ("This decision is no longer there", None)
 
 
+@pytest.mark.parametrize("channels", [("telegram", "whatsapp"), ("whatsapp", "telegram")])
+def test_a_decision_is_queued_once_across_phones(phone, store, monkeypatch, channels):
+    monkeypatch.setattr(notifier.PHONES["whatsapp"], "chat", staticmethod(lambda: "15550001234"))
+    monkeypatch.setattr(notifier.PHONES["whatsapp"], "decision", staticmethod(lambda decision: None))
+    asked = ask("Offer Acme 10% off?", ("Yes, 10%", "No discount"))
+    first, second = channels
+    assert phone_part.choose(first, asked["decision_id"], 1) == ("", "No discount")
+    event = store.inbox_last("boss_message")
+    reply, option = phone_part.choose(second, asked["decision_id"], 0)
+    assert option is None
+    assert reply == f"Already decided: {event['body']}"
+    events = [e for e in store.inbox_list() if e["kind"] == "boss_message"]
+    assert len(events) == 1
+    assert events[0]["payload"]["channel"] == first
+    assert events[0]["payload"]["chat"] == notifier.PHONES[first].chat()
+    assert store.decision_get(asked["decision_id"])["status"] == "pending"
+    other = ask("Call Acme today?")
+    assert phone_part.choose(second, other["decision_id"], 0) == ("", "Yes")
+
+
+def test_regular_phone_messages_keep_their_channel_specific_identity(phone, store):
+    first = inbox.boss_message(store, "Hello", channel="telegram", chat="777", message_id=1)
+    second = inbox.boss_message(store, "Hello", channel="whatsapp", chat="777", message_id=1)
+    assert first["id"] != second["id"]
+    assert inbox.boss_message(store, "Hello", channel="telegram", chat="777", message_id=1)["duplicate"]
+
+
 def test_a_tap_stops_the_spinner_and_marks_the_choice_and_strangers_get_nothing(phone, store):
     asked = ask("Call Acme today?")
 

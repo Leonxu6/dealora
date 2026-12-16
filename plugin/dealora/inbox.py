@@ -118,12 +118,14 @@ def _when(value: str | None) -> str:
 
 # ---------- creating events ----------
 
-def boss_message(store: Store, text: str, *, channel: str, chat: str, message_id: Any = None) -> dict[str, Any]:
+def boss_message(store: Store, text: str, *, channel: str, chat: str, message_id: Any = None,
+                 dedupe_key: str | None = None) -> dict[str, Any]:
     """The boss wrote to her from Telegram or WhatsApp: into her one conversation, in turn. Her answer
-    goes back to the same chat when the turn ends (hooks.on_session_end)."""
+    goes back to the same chat when the turn ends (hooks.on_session_end). A shared dedupe_key
+    lets one action arriving from different phones keep its first choice and reply destination."""
     text = text.strip()
     return add(store, "boss_message", " ".join(text.split())[:60] or "…", text,
-               dedupe_key=f"{channel}:{chat}:{message_id}" if message_id not in (None, "") else None,
+               dedupe_key=dedupe_key or (f"{channel}:{chat}:{message_id}" if message_id not in (None, "") else None),
                payload={"channel": channel, "chat": str(chat), "message_id": message_id})
 
 

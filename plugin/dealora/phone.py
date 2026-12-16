@@ -216,7 +216,8 @@ def choose(channel: str, decision_id: int, index: int) -> tuple[str, str | None]
         return say("settled", answer=decision.get("answer") or decision["status"]), None
     option = options[index]
     event = inbox.boss_message(store, say("chosen", title=decision["title"], option=option), channel=channel,
-                               chat=notifier.PHONES[channel].chat(), message_id=f"decision-{decision['id']}")
+                               chat=notifier.PHONES[channel].chat(), message_id=f"decision-{decision['id']}",
+                               dedupe_key=f"boss-decision:{decision['id']}")
     if event.get("duplicate"):
         return say("settled", answer=event["body"]), None
     return "", option
