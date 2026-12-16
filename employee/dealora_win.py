@@ -604,6 +604,7 @@ class Dealora:
                      self.dealora_home / "dealora"]:
             if winsys.is_link(link):
                 winsys.unlink(link)
+        cleanup_leftover_removing(self.dealora_home)
         remove_later(self.dealora_home)
         self.say(f"removed {self.dealora_home}" if not winsys.WINDOWS else
                  f"removing {self.dealora_home}: Windows deletes its files in the background, in a minute or two")
@@ -716,6 +717,16 @@ def inside(folder: str, parent: Path) -> bool:
         return True
     except (ValueError, OSError):
         return False
+
+
+def cleanup_leftover_removing(folder: Path) -> None:
+    """Remove any half-deleted `<folder.name>-removing-*` folders left by an interrupted uninstall."""
+    parent = folder.parent
+    if not parent.is_dir():
+        return
+    for stale in parent.glob(f"{folder.name}-removing-*"):
+        if stale.is_dir() and not winsys.is_link(stale):
+            shutil.rmtree(stale, ignore_errors=True)
 
 
 def remove_later(folder: Path) -> None:
