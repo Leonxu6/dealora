@@ -17,3 +17,8 @@ def real_line_breaks(value: Any) -> Any:
     if isinstance(value, dict):
         return {key: real_line_breaks(item) for key, item in value.items()}
     return value
+
+
+def same_letter(a: str | None, b: str | None) -> bool:
+    """The same text of a letter, give or take spaces and line breaks."""
+    return " ".join((a or "").split()) == " ".join((b or "").split())

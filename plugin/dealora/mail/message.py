@@ -8,6 +8,7 @@ Standard library only.
 from __future__ import annotations
 
 import email
+import email.parser
 import email.policy
 import re
 from dataclasses import dataclass, field
@@ -103,6 +104,20 @@ _BOUNCE_SUBJECT = re.compile(
     r"failure notice|undelivered mail|退信|系统退信|系統退信|投递失败|投遞失敗|发送失败|發送失敗)", re.I)
 
 
+def _automatic(msg: Message, subject: str) -> bool:
+    auto = str(msg.get("Auto-Submitted") or "").strip().lower()
+    precedence = str(msg.get("Precedence") or "").strip().lower()
+    return bool((auto and auto != "no") or msg.get("X-Autoreply") or msg.get("X-Autorespond")
+                or precedence in ("auto_reply", "bulk", "junk") or _AUTO_SUBJECT.search(subject))
+
+
+def stored_is_automatic(email_row: dict[str, Any]) -> bool:
+    """Whether a stored inbound email is an automatic reply (out of office), judged again from the
+    headers and subject kept with it: the store does not keep the verdict the mail reader reached."""
+    headers = email.parser.HeaderParser(policy=email.policy.default).parsestr(email_row.get("headers") or "")
+    return _automatic(headers, str(email_row.get("subject") or ""))
+
+
 def parse(raw: bytes) -> Incoming:
     msg = email.message_from_bytes(raw, policy=email.policy.default)
     out = Incoming()
@@ -124,10 +139,7 @@ def parse(raw: bytes) -> Incoming:
     out.text = _text(msg)
     out.attachments = _attachments(msg)
 
-    auto = str(msg.get("Auto-Submitted") or "").strip().lower()
-    precedence = str(msg.get("Precedence") or "").strip().lower()
-    out.auto_reply = bool((auto and auto != "no") or msg.get("X-Autoreply") or msg.get("X-Autorespond")
-                          or precedence in ("auto_reply", "bulk", "junk") or _AUTO_SUBJECT.search(out.subject))
+    out.auto_reply = _automatic(msg, out.subject)
     report = msg.get_content_type() == "multipart/report" and "delivery-status" in str(msg.get("Content-Type", "")).lower()
     out.bounce = report or bool(_BOUNCE_FROM.match(out.from_addr) and _BOUNCE_SUBJECT.search(out.subject))
     if out.bounce:

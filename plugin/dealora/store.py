@@ -320,6 +320,11 @@ class Store(OpsMixin):
             changed = {k: v for k, v in cols.items() if k != "updated_at" and row[k] != v}
             if "stage" in changed:
                 self._event(db, row["id"], "stage", {"from": row["stage"], "to": changed["stage"]})
+            # Letters held for a company that is closed or must not be contacted never go out, however it got there.
+            if changed.get("stage") == "closed":
+                ops_store.drop_drafts(db, row["id"], "公司已结案")
+            elif changed.get("do_not_contact"):
+                ops_store.drop_drafts(db, row["id"], "公司已标记为不再联系")
             if changed:
                 self._event(db, row["id"], "updated", changed)
             return dict(self._get(db, row["id"]))

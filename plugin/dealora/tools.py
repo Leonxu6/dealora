@@ -14,8 +14,9 @@ from typing import Any
 
 from . import clock, core, mailer, notifier, pause, schemas
 from .core import json_out, store
+from .ops_store import DraftConflict
 from .store import DuplicateEmail
-from .text import real_line_breaks
+from .text import real_line_breaks, same_letter
 
 logger = logging.getLogger(__name__)
 
@@ -136,6 +137,7 @@ def company_get(args: dict, **kwargs: Any) -> str:
         history=s.company_events(company["id"], limit=20),
         emails=[{k: m[k] for k in ("id", "direction", "kind", "subject", "body", "created_at", "intent", "status")}
                 for m in s.thread(company["id"])],
+        drafts=[_draft_view(d) for d in s.drafts_waiting(company["id"])],     # letters waiting to go out as written
         agenda=[{k: a.get(k) for k in ("id", "title", "due_at", "kind", "skill", "note")}
                 for a in s.agenda_list(company_id=company["id"])],
         work_orders=[{"id": o["id"], "goal": _short(o["goal"]), "status": o["status"], "created_at": o["created_at"]}
@@ -186,20 +188,90 @@ def workdays_later(start: datetime, days: int) -> datetime:
     return due
 
 
+_KIND_WORDS = {"first": "第一封信", "follow_up": "跟进信", "reply": "回信"}
+_KINDS = tuple(_KIND_WORDS)
+
+
+def _draft_view(draft: dict[str, Any]) -> dict[str, Any]:
+    return {"id": draft["id"], "kind": draft["kind"], "to": draft["to_addr"], "subject": draft["subject"],
+            "body": draft["body"], "written_at": draft["created_at"]}
+
+
+def _in_flight(draft: dict[str, Any]) -> str:
+    return f"草稿 #{draft['id']} 正在由另一项工作发出，这封没有发，也不要再发。过一会儿用 company_get 看它发出没有。"
+
+
+def _held_draft(s: Any, company: dict[str, Any], args: dict, kind: str | None) -> dict[str, Any] | None:
+    """The held letter this email_send is about: the one named by draft=, else the company's held
+    letter of this kind, if any. One that another sender has claimed is not sent twice."""
+    if args.get("draft") in (None, ""):
+        found = s.drafts_waiting(company["id"], kind, statuses=("waiting", "sending"))
+        if found and found[0]["status"] == "sending":
+            raise PermissionError(_in_flight(found[0]))
+        return found[0] if found else None
+    draft = s.draft_get(_id(args, "draft"))
+    if not draft or draft["company_id"] != company["id"]:
+        raise ValueError(f"{company['name']} 没有草稿 #{args['draft']}；用 company_get 看这家公司存着的草稿")
+    if draft["status"] == "sending":
+        raise PermissionError(_in_flight(draft))
+    if draft["status"] != "waiting":
+        how = f"已经发出了（邮件 #{draft['email_id']}）" if draft["status"] == "sent" else f"已作废（{draft.get('note') or ''}）"
+        raise ValueError(f"草稿 #{draft['id']} {how}，不要再发。")
+    if kind not in (None, "", draft["kind"]):
+        raise ValueError(f"草稿 #{draft['id']} 是{_KIND_WORDS[draft['kind']]}，kind 要写 {draft['kind']} 或者不写")
+    return draft
+
+
+def _differs_problem(company: dict[str, Any], draft: dict[str, Any], *, saved: bool = False) -> str:
+    when = draft["created_at"][5:16].replace("T", " ")
+    lead = (f"{company['name']} 已经存着一封{_KIND_WORDS[draft['kind']]}（草稿 #{draft['id']}，{when} 写好，可能是另一项工作刚存的），"
+            "和你这封不一样，你这封没有存。" if saved else
+            f"{company['name']} 有一封存好的{_KIND_WORDS[draft['kind']]}（草稿 #{draft['id']}，{when} 写好），"
+            "你这次给的主题、正文或收件人和它不一样，这封没有发。")
+    return (lead + "存好的信要原样发出，不要重写："
+            f"用 email_send 只填 company 和 draft={draft['id']}，subject、body 都不用填。"
+            f"确实要改（老板改了口径、对方又来了信、草稿里有错），带上 draft={draft['id']} 和改好的完整 subject、body 再发，"
+            "并在结果里说明改了什么、为什么改。\n"
+            f"存好的收件人：{draft['to_addr']}\n存好的主题：{draft['subject']}\n存好的正文：\n{draft['body']}")
+
+
+def _overtaken(company: dict[str, Any], draft: dict[str, Any]) -> str:
+    return (f"草稿 #{draft['id']} 写好以后，和 {company['name']} 的往来又有了新的信，这封草稿接不上了，没有发。"
+            f"先用 email_thread 读一遍往来，再带上 draft={draft['id']} 和完整的 subject、body 发出"
+            "（收件人不填的话，按最新的往来重新定）。")
+
+
+def _newer_human_mail(delivered: list[dict[str, Any]], draft: dict[str, Any]) -> bool:
+    """Whether someone wrote in, not automatically, since the held letter was written."""
+    from .mail.message import stored_is_automatic
+    return any(m["direction"] == "in" and m["id"] > (draft.get("seen_id") or 0) and not stored_is_automatic(m)
+               for m in delivered)
+
+
 @_guard
 def email_send(args: dict, **kwargs: Any) -> str:
     from . import mail
     company = _company(args.get("company"))
-    kind = args.get("kind") or "first"
-    if kind not in ("first", "follow_up", "reply"):
-        raise ValueError("kind 只能是 first、follow_up 或 reply")
-    problem = pause.note(store()) or _send_window_problem()
+    s = store()
+    named = args.get("draft") not in (None, "")
+    kind = args.get("kind") or None
+    subject, body, to = _text(args, "subject"), _text(args, "body"), _text(args, "to")
+    if not named:
+        # Nothing is filled in from a held letter unless she names it: a bare call sends nothing.
+        if not (kind and subject and body):
+            raise ValueError("要发一封新信，kind、subject、body 都要填；要发存好的草稿，填 draft（编号见 company_get 的 drafts）")
+        if kind not in _KINDS:
+            raise ValueError("kind 只能是 first、follow_up 或 reply")
+    held = _held_draft(s, company, args, kind)
+    kind = held["kind"] if named else kind
+    problem = pause.note(s)
     if problem:
         raise ValueError(problem)
     if company.get("do_not_contact"):
         raise PermissionError(f"{company['name']} 要求过不要再联系，不能给它发信")
-    s = store()
-    delivered = [m for m in s.thread(company["id"])
+    thread = s.thread(company["id"])
+    seen_id = thread[-1]["id"] if thread else None
+    delivered = [m for m in thread
                  if m["kind"] != "bounce" and not (m["direction"] == "out" and m["status"] == "failed")]
     inbound = [m for m in delivered if m["direction"] == "in"]
     outbound = [m for m in delivered if m["direction"] == "out"]
@@ -212,7 +284,25 @@ def email_send(args: dict, **kwargs: Any) -> str:
         if not outbound:
             raise ValueError(f"还没给 {company['name']} 发过信；第一封用 kind=first")
         answering = outbound[-1]                  # the chase goes in the same thread as her last email
-    to = _text(args, "to")
+    parent = answering["id"] if answering else None
+    revised = False
+    if held:
+        # A letter written earlier goes out as it was written; only naming the draft lets her change it.
+        same = (same_letter(subject or held["subject"], held["subject"]) and same_letter(body or held["body"], held["body"])
+                and (to or held["to_addr"]) == held["to_addr"])
+        overtaken = held["answering_id"] != parent or _newer_human_mail(delivered, held)
+        if not named and not same:
+            raise ValueError(_differs_problem(company, held))
+        if overtaken and not (named and subject and body):
+            raise ValueError(_overtaken(company, held))
+        if same and not overtaken:
+            subject, body, to = held["subject"], held["body"], held["to_addr"]
+        else:
+            revised = True
+            subject, body = subject or held["subject"], body or held["body"]
+            # The stored recipient holds only while the thread is where it was: after newer mail, a reply
+            # goes to whoever wrote last (their Reply-To, else the sender), unless she names someone.
+            to = to or ("" if overtaken else held["to_addr"])
     if not to:
         to = (answering.get("reply_to") or answering["from_addr"]) if kind == "reply" else (company.get("contact_email") or "")
     to = to.strip()
@@ -226,21 +316,49 @@ def email_send(args: dict, **kwargs: Any) -> str:
     if not mail.allowed(to, allowlist):
         raise PermissionError(f"现在是测试设置：只能发给名单里的地址（{allowlist}），{to} 不在名单里，这封没有发。"
                               "把这家公司留好下一步，继续做别的。")
-    subject, body = _text(args, "subject"), _text(args, "body")
     if not subject or not body:
         raise ValueError("subject 和 body 都必填")
-    if kind == "first":
+    not_yet = _send_window_problem()
+    if not not_yet and kind == "first":
         cap = int(core.number("daily_first_emails"))
         midnight = core.now().replace(hour=0, minute=0, second=0, microsecond=0).isoformat(timespec="seconds")
         if cap > 0 and s.first_emails_since(midnight) >= cap:
-            raise PermissionError(f"今天的首封已经发了 {cap} 封，到上限了（跟进和回信不算在内）。"
-                                  "用 agenda_add 把这家排到下一个工作日 9:00 以后再发，先做别的事。")
+            not_yet = (f"今天的首封已经发了 {cap} 封，到上限了（跟进和回信不算在内）。"
+                       "用 agenda_add 把这家排到下一个工作日 9:00 以后再发，先做别的事。")
+    if not_yet:
+        # Keep the letter word for word, so the one that goes out later is this one, not a rewrite.
+        try:
+            draft = s.draft_hold(company["id"], kind, to, subject, body, parent, seen_id,
+                                 replace=(held["id"], held["version"]) if held and named else None)
+        except DraftConflict as conflict:
+            if conflict.draft and conflict.draft["status"] == "sending":
+                raise PermissionError(_in_flight(conflict.draft)) from None
+            if conflict.draft:
+                raise ValueError(_differs_problem(company, conflict.draft, saved=True)) from None
+            raise ValueError("要改的草稿已经不在了（发出了或作废了），这封没有存；用 company_get 看现在的情况") from None
+        return json_out(sent=False, draft=_draft_view(draft), error=(
+            f"{not_yet}\n这封信已经原样存好（草稿 #{draft['id']}），不用再写进笔记，到时也不要重写。"
+            f"排日程时在说明里写上「草稿 #{draft['id']}，原样发出」；到点用 email_send 只填 company 和 draft={draft['id']} 发出。"))
+    if held:
+        # Claim the letter before anything goes out: of two senders at once, only the one whose claim
+        # took sends it. The text claimed (a change included) stays with it if the send fails.
+        if not s.draft_claim(held["id"], held["version"], to, subject, body, parent, seen_id):
+            raise PermissionError(f"草稿 #{held['id']} 刚刚被另一项工作发出或改过，这封没有发。"
+                                  "用 company_get 看它现在的样子，不要重复发。")
     try:
         # The store refuses a second first email, or a second reply to one inbound email, inside the
         # same transaction as the insert: two sub-agents or a re-fed event still send only one.
         email = mailer.send(company, kind=kind, to=to, subject=subject, body=body, answering=answering)
     except DuplicateEmail:
+        if held:
+            s.draft_close(held["id"], "dropped", note="同类的信已经发过")
         raise PermissionError(_duplicate_problem(s, company, kind, answering["id"] if kind == "reply" else None)) from None
+    except PermissionError:
+        if held:
+            s.draft_release(held["id"])   # nothing went out: it waits again, with the text she meant to send
+        raise
+    if held:
+        s.draft_close(held["id"], "sent", email_id=email["id"], note="发出前改过" if revised else None)
 
     # The harness, not the model, owns "chase it if they don't answer".
     s.agenda_cancel_company(company["id"], kind="follow_up", reason=f"又发出了邮件 #{email['id']}，跟进重新计时")
