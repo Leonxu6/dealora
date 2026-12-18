@@ -87,6 +87,7 @@ function Install-Dealora {
             'runtime_failed' = '\u8fd0\u884c\u73af\u5883\u6ca1\u6709\u88c5\u597d\u3002\u4e0a\u9762\u662f\u5b83\u6700\u540e\u7684\u51e0\u884c\uff0c\u5b8c\u6574\u8bb0\u5f55\u5728 %s \u548c %s\u3002\u518d\u8fd0\u884c\u4e00\u6b21\u5b89\u88c5\u5c31\u4f1a\u91cd\u8bd5\u3002'
             'workbench' = '\u51c6\u5907\u5de5\u4f5c\u53f0'
             'workbench_failed' = '\u5de5\u4f5c\u53f0\u6ca1\u51c6\u5907\u597d\uff1a\u5979\u7167\u6837\u80fd\u5de5\u4f5c\uff0c\u4e4b\u540e\u7528 %s \u518d\u62ff\u3002'
+            'version_main' = '\u67e5\u4e0d\u5230\u6700\u65b0\u53d1\u5e03\u7248\u672c\uff0c\u5148\u4ece main \u5b89\u88c5\u3002'
             'setup' = '\u8bbe\u7f6e\u5979'
             'start' = '\u5f00\u5de5'
             'unsupported' = 'Dealora \u9700\u8981 64 \u4f4d\u7684 Windows 10 \u6216\u66f4\u65b0\u7684\u7248\u672c\u3002'
@@ -120,6 +121,7 @@ function Install-Dealora {
             'runtime_failed' = '\u57f7\u884c\u74b0\u5883\u6c92\u6709\u88dd\u597d\u3002\u4e0a\u9762\u662f\u5b83\u6700\u5f8c\u7684\u5e7e\u884c\uff0c\u5b8c\u6574\u8a18\u9304\u5728 %s \u548c %s\u3002\u518d\u57f7\u884c\u4e00\u6b21\u5b89\u88dd\u5c31\u6703\u91cd\u8a66\u3002'
             'workbench' = '\u6e96\u5099\u5de5\u4f5c\u53f0'
             'workbench_failed' = '\u5de5\u4f5c\u53f0\u6c92\u6e96\u5099\u597d\uff1a\u5979\u7167\u6a23\u80fd\u5de5\u4f5c\uff0c\u4e4b\u5f8c\u7528 %s \u518d\u62ff\u3002'
+            'version_main' = '\u67e5\u4e0d\u5230\u6700\u65b0\u767c\u4f48\u7248\u672c\uff0c\u5148\u5f9e main \u5b89\u88dd\u3002'
             'setup' = '\u8a2d\u5b9a\u5979'
             'start' = '\u958b\u5de5'
             'unsupported' = 'Dealora \u9700\u8981 64 \u4f4d\u5143\u7684 Windows 10 \u6216\u66f4\u65b0\u7684\u7248\u672c\u3002'
@@ -153,6 +155,7 @@ function Install-Dealora {
             'runtime_failed' = 'The runtime did not install. Its last lines are above; all of it is in %s and %s. Run the installer again to retry.'
             'workbench' = 'Get the workbench ready'
             'workbench_failed' = 'No workbench yet: she still works; get it later with %s.'
+            'version_main' = 'Could not find the latest release; installing from main.'
             'setup' = 'Setting her up'
             'start' = 'Starting'
             'unsupported' = 'Dealora needs 64-bit Windows 10 or later.'
@@ -400,9 +403,29 @@ function Install-Dealora {
         $archive = [string]$env:DEALORA_ARCHIVE
         if ($archive -and -not $Version) { $Version = 'archive' }
         if (-not $Version) {
+            try {
+                $req = [System.Net.HttpWebRequest]::Create("https://github.com/$GithubRepo/releases/latest")
+                $req.Timeout = 15000
+                $req.AllowAutoRedirect = $false
+                $resp = $req.GetResponse()
+                $loc = $resp.Headers['Location']
+                $resp.Close()
+                if ($loc -match '/releases/tag/([^/?#]+)$') { $Version = $Matches[1] }
+            } catch {
+                $resp = $_.Exception.Response
+                if ($resp) {
+                    $loc = $resp.Headers['Location']
+                    if ($loc -match '/releases/tag/([^/?#]+)$') { $Version = $Matches[1] }
+                }
+            }
+        }
+        if (-not $Version) {
             try { $Version = [string](Invoke-RestMethod -UseBasicParsing -TimeoutSec 15 -Uri "https://api.github.com/repos/$GithubRepo/releases/latest").tag_name } catch { }
         }
-        if (-not $Version) { $Version = 'main' }
+        if (-not $Version) {
+            $Version = 'main'
+            Warn (T version_main)
+        }
         $fresh = -not (Test-Path -LiteralPath (Join-Path $CodeDir 'employee\dealora_win.py'))
         $label = if ($fresh) { T getting } else { T updating }
         $started = Get-Date

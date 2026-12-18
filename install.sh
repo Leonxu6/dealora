@@ -518,6 +518,7 @@ t() {
       runtime_failed) text='运行环境没有装好。上面是它最后的几行，完整记录在 %s 和 %s。再运行一次安装就会重试。' ;;
       workbench) text='准备工作台' ;;
       workbench_failed) text='工作台没准备好：她照样能工作，之后用 %s 再拿。' ;;
+      version_main) text='查不到最新发布版本，先从 main 安装。' ;;
       link_taken) text='%s 已经存在，而且不是 Dealora 的：请用 %s。' ;;
       setup) text='设置她' ;;
       start) text='开工' ;;
@@ -553,6 +554,7 @@ t() {
       runtime_failed) text='執行環境沒有裝好。上面是它最後的幾行，完整記錄在 %s 和 %s。再執行一次安裝就會重試。' ;;
       workbench) text='準備工作台' ;;
       workbench_failed) text='工作台沒準備好：她照樣能工作，之後用 %s 再拿。' ;;
+      version_main) text='查不到最新發佈版本，先從 main 安裝。' ;;
       link_taken) text='%s 已經存在，而且不是 Dealora 的：請用 %s。' ;;
       setup) text='設定她' ;;
       start) text='開工' ;;
@@ -590,6 +592,7 @@ t() {
       runtime_failed) text='The runtime did not install. Its last lines are above; all of it is in %s and %s. Run the installer again to retry.' ;;
       workbench) text='Get the workbench ready' ;;
       workbench_failed) text='No workbench yet: she still works; get it later with %s.' ;;
+      version_main) text='Could not find the latest release; installing from main.' ;;
       link_taken) text='%s exists and is not Dealora'"'"'s: use %s.' ;;
       setup) text='Setting her up' ;;
       start) text='Starting' ;;
@@ -647,10 +650,20 @@ need_git
 # ------------------------------------------------------------------------- Dealora itself
 here="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
 RELEASE=""                                        # the release being installed, when it is one
+resolve_latest_release() {
+  local tag=""
+  local final_url
+  final_url="$(curl -fsSLI -o /dev/null -w '%{url_effective}' --max-time 15 "https://github.com/$GITHUB_REPO/releases/latest" 2>/dev/null || true)"
+  tag="$(printf '%s\n' "$final_url" | sed -n 's|.*/releases/tag/\([^/?#]*\).*|\1|p' | head -n 1 || true)"
+  if [ -z "$tag" ]; then
+    tag="$(curl -fsSL --max-time 15 "https://api.github.com/repos/$GITHUB_REPO/releases/latest" 2>/dev/null \
+      | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1 || true)"
+  fi
+  printf '%s' "$tag"
+}
 get_dealora() {
   if [ -z "$VERSION" ]; then
-    VERSION="$(curl -fsSL --max-time 15 "https://api.github.com/repos/$GITHUB_REPO/releases/latest" 2>/dev/null \
-      | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1 || true)"
+    VERSION="$(resolve_latest_release)"
     VERSION="${VERSION:-main}"
   fi
   if [ ! -d "$REPO/.git" ]; then
@@ -667,6 +680,13 @@ else
   REPO="$DEALORA_HOME/dealora"
   fresh=1
   if [ -d "$REPO/.git" ]; then fresh=0; fi
+  if [ -z "$VERSION" ]; then
+    VERSION="$(resolve_latest_release)"
+    if [ -z "$VERSION" ]; then
+      VERSION="main"
+      dl_warn "$(t version_main)"
+    fi
+  fi
   label="$(t getting)"
   if [ "$fresh" = 0 ]; then label="$(t updating)"; fi
   dl_task "$label" "" "$LOG" get_dealora || die "$(t get_failed "$VERSION" "$DEALORA_REPO_URL")"
