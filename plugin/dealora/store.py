@@ -27,8 +27,8 @@ from .ops_store import OPS_SCHEMA, OpsMixin, ensure_columns
 
 # v1: companies, emails, kanban card links. v2 adds the operational tables and stops writing the
 # three kanban tables (company_tasks, scheduled_cards, card_sessions), kept for reference. v3 adds a
-# few columns. v4: real mail; emails get their headers, delivery status and who sent them.
-SCHEMA_VERSION = 4
+# few columns. v4: real mail; emails get their headers, delivery status and who sent them. v5 ensure companies.stage can be NULL
+SCHEMA_VERSION = 5
 
 # Outbound email status: sending → sent, or failed (never left: not counted anywhere), or bounced.
 OUT_DELIVERED = ("sending", "sent", "bounced")
@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS companies (
     website         TEXT,
     industry        TEXT,
     location        TEXT,
-    stage           TEXT NOT NULL DEFAULT 'new',
+    stage           TEXT DEFAULT 'new',
     fit             TEXT,              -- yes / no / unsure
     need            TEXT,              -- one-line need, based on evidence
     evidence        TEXT,              -- why we think so, with source URLs
@@ -141,6 +141,66 @@ CREATE INDEX IF NOT EXISTS idx_card_sessions_card ON card_sessions(card_id);
 """
 
 
+def _migrate_stage_nullable(db: sqlite3.Connection) -> None:
+    """v4 → v5: allow companies.stage to be NULL."""
+    columns = db.execute("PRAGMA table_info(companies)").fetchall()
+    stage = next((col for col in columns if col["name"] == "stage"), None)
+
+    # Already allows NULL: nothing to rebuild.
+    if stage is None or stage["notnull"] == 0:
+        return
+
+    # SQLite cannot directly remove a NOT NULL constraint.
+    # Disable foreign keys before starting the transaction.
+    db.execute("PRAGMA foreign_keys = OFF")
+    db.execute("BEGIN IMMEDIATE")
+
+    try:
+        db.execute("""
+            CREATE TABLE companies_new (
+                id               INTEGER PRIMARY KEY AUTOINCREMENT,
+                slug             TEXT NOT NULL UNIQUE,
+                name             TEXT NOT NULL,
+                website          TEXT,
+                industry         TEXT,
+                location         TEXT,
+                stage            TEXT DEFAULT 'new',
+                fit              TEXT,
+                need             TEXT,
+                evidence         TEXT,
+                source           TEXT,
+                contact_name     TEXT,
+                contact_role     TEXT,
+                contact_email    TEXT,
+                contact_source   TEXT,
+                contact_attempts INTEGER NOT NULL DEFAULT 0,
+                do_not_contact   INTEGER NOT NULL DEFAULT 0,
+                last_intent      TEXT,
+                close_reason     TEXT,
+                next_action      TEXT,
+                next_action_at  TEXT,
+                notes_path       TEXT,
+                created_at       TEXT NOT NULL,
+                updated_at       TEXT NOT NULL
+            )
+        """)
+
+        db.execute("""
+            INSERT INTO companies_new
+            SELECT * FROM companies
+        """)
+
+        db.execute("DROP TABLE companies")
+        db.execute("ALTER TABLE companies_new RENAME TO companies")
+
+        db.execute("COMMIT")
+
+    except BaseException:
+        db.execute("ROLLBACK")
+        raise
+
+    finally:
+        db.execute("PRAGMA foreign_keys = ON")
 
 def now_iso() -> str:
     """All Dealora timestamps are in the employee's time zone (clock.py), so they also compare correctly as text."""
@@ -212,6 +272,11 @@ class Store(OpsMixin):
             # v2 → v3 → v4 are additive too: a few columns on existing tables, one new table.
             ensure_columns(db)
             db.execute("CREATE INDEX IF NOT EXISTS idx_emails_message_id ON emails(message_id)")
+            row = db.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+            version = int(row["value"]) if row else 1
+
+            if version < 5:
+                _migrate_stage_nullable(db)
             db.execute(
                 "INSERT INTO meta(key, value) VALUES ('schema_version', ?)"
                 " ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE CAST(meta.value AS INTEGER) < ?",
@@ -305,7 +370,7 @@ class Store(OpsMixin):
             return dict(db.execute("SELECT * FROM companies WHERE id = ?", (company_id,)).fetchone())
 
     def update_company(self, ref: int | str, **fields: Any) -> dict[str, Any]:
-        cols = {k: v for k, v in fields.items() if k in _COMPANY_FIELDS and v is not None}
+        cols = {k: v for k, v in fields.items() if k in _COMPANY_FIELDS}
         if "stage" in cols:
             _check_stage(cols["stage"])
         with self.connect() as db:
@@ -698,6 +763,6 @@ class DuplicateEmail(PermissionError):
     """This email was already sent: a second first email to a company, or a second reply to one inbound email."""
 
 
-def _check_stage(stage: str) -> None:
-    if stage not in STAGES:
+def _check_stage(stage: str | None) -> None:
+    if stage is not None and stage not in STAGES:
         raise ValueError(f"stage must be one of {', '.join(STAGES)}")

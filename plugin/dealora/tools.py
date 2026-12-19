@@ -110,7 +110,7 @@ def company_add(args: dict, **kwargs: Any) -> str:
 def company_update(args: dict, **kwargs: Any) -> str:
     company = _company(args.get("company"))
     fields = {k: v if k == "notes_path" else real_line_breaks(v)          # a path is not prose
-              for k, v in args.items() if k != "company" and v is not None}
+              for k, v in args.items() if k != "company"}
     if "do_not_contact" in fields:
         fields["do_not_contact"] = 1 if fields["do_not_contact"] else 0
     closing = fields.get("stage") == "closed"
@@ -581,15 +581,17 @@ def answer_later(args: dict, **kwargs: Any) -> str:
         raise ValueError("question 必填：老板问了什么")
     s = store()
     turn = s.turn_running()
-    row = s.boss_question_add(question, context=_text(args, "doing") or None, source="tool",
-                              turn_id=turn["turn_id"] if turn else None)
-    out: dict[str, Any] = {"question_id": row["id"], "next": NEXT_ANSWER_LATER}
-    if row.get("already_exists") and row["question"] != question:
-        # The store keeps one open question per turn: say so instead of losing the second one silently.
-        out["note"] = f"这一轮已经记过一个问题（「{row['question']}」），系统每轮只记一个；回答老板时把这个新问题一起答了。"
+    row = s.boss_question_add(
+        question,
+        context=_text(args, "doing") or None,
+        source="tool",
+        turn_id=turn["turn_id"] if turn else None
+    )
+    out: dict[str, Any] = {
+        "question_id": row["id"],
+        "next": NEXT_ANSWER_LATER
+    }
     return json_out(**out)
-
-
 # ---------------------------------------------------------------- work orders (jobs handed to sub-agents)
 
 def _short(text: str | None, limit: int = 80) -> str:

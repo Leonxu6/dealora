@@ -718,18 +718,16 @@ class OpsMixin:
 
     # ---------- boss questions ----------
 
-    def boss_question_add(self, question: str, *, context: str | None = None, source: str = "tool",
-                          turn_id: str | None = None) -> dict[str, Any]:
+    def boss_question_add(self, question: str, *, context: str | None = None, source: str = "tool", turn_id: str | None = None) -> dict[str, Any]:
         with self.connect() as db:
-            if turn_id:
-                row = db.execute("SELECT * FROM boss_questions WHERE turn_id = ? AND status = 'open'",
-                                 (turn_id,)).fetchone()
-                if row:
-                    return {**dict(row), "already_exists": True}
-            cur = db.execute("INSERT INTO boss_questions (question, context, source, turn_id, created_at)"
-                             " VALUES (?, ?, ?, ?, ?)", (question.strip(), context, source, turn_id, _now()))
-            return dict(db.execute("SELECT * FROM boss_questions WHERE id = ?", (cur.lastrowid,)).fetchone())
-
+            cur = db.execute(
+                "INSERT INTO boss_questions (question, context, source, turn_id, created_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (question.strip(), context, source, turn_id, _now())
+            )
+            return dict(db.execute(
+                "SELECT * FROM boss_questions WHERE id = ?", (cur.lastrowid,)
+            ).fetchone())
     def boss_question_link(self, question_id: int, inbox_id: int) -> None:
         with self.connect() as db:
             db.execute("UPDATE boss_questions SET inbox_id = ? WHERE id = ?", (inbox_id, question_id))

@@ -51,20 +51,20 @@ COMPANY_ADD = {
 COMPANY_UPDATE = {
     "name": "company_update",
     "description": (
-        "更新客户库里一家公司的资料：阶段、是否合适、需求、依据、联系人、笔记路径、结案原因。只改你传的字段，"
+        "更新客户库里一家公司的资料：阶段、是否合适、需求、依据、联系人、笔记路径、结案原因。只改你传的字段，文本字段传空字符串可以清空已有内容。"
         "返回更新后的记录。把阶段改成 closed 必须写 close_reason，系统会同时取消这家公司还没做完的日程。"
     ),
     "parameters": {
         "type": "object",
         "properties": {
             "company": _COMPANY_REF,
-            "stage": {"type": "string", "enum": _STAGES, "description": "阶段：" + _STAGE_HELP},
-            "fit": {"type": "string", "enum": ["yes", "no", "unsure"], "description": "是不是合适的客户。"},
+            "stage": {"type": ["string", "null"], "enum": [*_STAGES, None], "description": "阶段：" + _STAGE_HELP},
+            "fit": {"type": ["string", "null"], "enum": ["yes", "no", "unsure", None], "description": "是不是合适的客户。"},
             "need": {"type": "string", "description": "一句话：它为什么可能缺客户。"},
             "evidence": {"type": "string", "description": "依据，带来源网址。"},
             "industry": {"type": "string"},
             "location": {"type": "string"},
-            "website": {"type": "string"},
+            "website": {"type": ["string", "null"]},
             "contact_name": {"type": "string"},
             "contact_role": {"type": "string"},
             "contact_email": {"type": "string"},
@@ -316,8 +316,10 @@ DECISION_LIST = {
 ANSWER_LATER = {
     "name": "answer_later",
     "description": (
-        "你正在做事时老板问了一个一两句话答不完的问题：先在对话里说一声做完手头的事再回，然后调用它把问题记下来，"
-        "接着做手头的事。这一轮结束后系统会提醒你回答。返回问题编号（question_id）和下一步提示（next）。"
+    "你正在做事时老板问了一个一两句话答不完的问题：先在对话里说一声做完手头的事再回，然后调用它把问题记下来，"
+    "接着做手头的事。这一轮结束后系统会提醒你回答。"
+    "同一轮可以多次调用，记录多个不同的问题，每个问题都会单独保存。"
+    "返回问题编号（question_id）和下一步提示（next）。"
     ),
     "parameters": {
         "type": "object",

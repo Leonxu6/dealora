@@ -318,6 +318,18 @@ def test_meeting_agreed_books_the_demo_and_other_intents_mark_replied(store, com
 
 # ---------- companies ----------
 
+def test_company_update_can_clear_nullable_text_field(store, company):
+    call("company_update", company="acme-ltd", website=None)
+
+    saved = store.get_company(company["id"])
+    assert saved["website"] is None
+
+def test_company_update_can_clear_fit(store, company):
+    call("company_update", company="acme-ltd", fit=None)
+
+    saved = store.get_company(company["id"])
+    assert saved["fit"] is None
+
 def test_closing_a_company_cancels_its_reminders(store, company):
     call("agenda_add", title="给 Acme 找联系人", in_hours=3, company="acme-ltd")
     store.agenda_add("跟进 Acme", at(hours=72), company_id=company["id"], kind="follow_up", created_by="system")

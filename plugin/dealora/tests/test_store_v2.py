@@ -242,12 +242,29 @@ def test_decisions_and_boss_questions(store):
     assert store.decision_list()[0]["options"] == ["降", "不降"]
     assert store.decision_resolve(d["id"], "不降")["status"] == "resolved" and store.decision_list() == []
 
-    q = store.boss_question_add("今天发了几封信？", context="在处理事件 #3", turn_id="t1")
-    assert store.boss_question_add("重复检测", turn_id="t1")["already_exists"]
-    store.boss_question_link(q["id"], 9)
-    assert store.boss_questions_open()[0]["inbox_id"] == 9
-    store.boss_question_answered(q["id"])
-    assert store.boss_questions_open() == []
+    q1 = store.boss_question_add(
+        "今天发了几封信？",
+        context="在处理事件 #3",
+        turn_id="t1"
+    )
+    q2 = store.boss_question_add(
+        "有多少家公司回复了？",
+        turn_id="t1"
+    )
+
+    assert q1["id"] != q2["id"]
+
+    store.boss_question_link(q1["id"], 9)
+
+    questions = store.boss_questions_open()
+    assert len(questions) == 2
+    assert next(q for q in questions if q["id"] == q1["id"])["inbox_id"] == 9
+
+    store.boss_question_answered(q1["id"])
+
+    questions = store.boss_questions_open()
+    assert len(questions) == 1
+    assert questions[0]["id"] == q2["id"]
 
 
 def test_turns(store):
