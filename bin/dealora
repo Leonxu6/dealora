@@ -443,6 +443,9 @@ cmd_doctor() {
       [ -n "$problem" ] && bad "$problem"
     done < <("$py" "$REPO/employee/scripts/status.py" "$PROFILE_HOME" --problems --lang en)
   fi
+  if [ -n "$py" ]; then
+    info "$("$py" "$REPO/employee/scripts/mainland_check.py" 2>/dev/null || echo 'mainland China lookup sites: check skipped')"
+  fi
   [ "$PROBLEMS" = 0 ] && echo "No problems found." || { echo "$PROBLEMS problem(s) found."; exit 1; }
 }
 
