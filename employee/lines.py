@@ -92,6 +92,41 @@ TEXT: dict[str, dict[str, str]] = {
         "en": "  {path} was changed since setup, so it is kept; the new version is in {folder} "
               "(dealora setup --force replaces it).",
     },
+    "company_profile": {
+        "zh-hant": "公司資料",
+        "zh": "公司资料",
+        "en": "company profile",
+    },
+    "onboard_saved": {
+        "zh-hant": "公司資料：{path}",
+        "zh": "公司资料：{path}",
+        "en": "company profile: {path}",
+    },
+    "onboard_saved_preset": {
+        "zh-hant": "公司資料：{path}（預設 {preset}）",
+        "zh": "公司资料：{path}（预设 {preset}）",
+        "en": "company profile: {path} (preset {preset})",
+    },
+    "onboard_error": {
+        "zh-hant": "設定：{error}",
+        "zh": "设置：{error}",
+        "en": "onboard: {error}",
+    },
+    "file_state_ok": {
+        "zh-hant": "正常",
+        "zh": "正常",
+        "en": "ok",
+    },
+    "file_state_changed": {
+        "zh-hant": "已修改",
+        "zh": "已修改",
+        "en": "changed",
+    },
+    "file_state_missing": {
+        "zh-hant": "缺少",
+        "zh": "缺少",
+        "en": "missing",
+    },
     # bin/dealora: setup, model, mail, telegram, whatsapp
     "upgrade_stopping": {
         "zh-hant": "先讓她停下：她在模擬市場的記錄會移到封存資料夾，她用真實郵件重新開始。",
