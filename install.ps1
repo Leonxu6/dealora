@@ -384,6 +384,15 @@ function Install-Dealora {
     Note (T log $Log)
     Write-Host ''
 
+    # Clean up any half-deleted .dealora-removing-* folders left behind by an interrupted uninstall.
+    $homeParent = Split-Path -Parent $DealoraHome
+    $homeLeaf = Split-Path -Leaf $DealoraHome
+    if ($homeParent -and (Test-Path -LiteralPath $homeParent)) {
+        Get-ChildItem -LiteralPath $homeParent -Directory -Filter "$homeLeaf-removing-*" -ErrorAction SilentlyContinue | ForEach-Object {
+            try { Remove-Folder $_.FullName } catch { }
+        }
+    }
+
     # ------------------------------------------------------------------ Dealora itself
     $Release = ''                                    # the release being installed, when it is one
     $Stopped = $false                                # she was stopped for the update: she starts again at the end

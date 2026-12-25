@@ -502,3 +502,19 @@ def test_on_windows_the_folder_is_renamed_then_removed_once_the_command_has_ende
     assert command.index(f'move "{home}" "{gone}"') < command.index(f'rd /s /q "{gone}"')
     assert f'|| for /l %i in (1,1,15) do @if exist "{home}" (rd /s /q "{home}"' in command   # the rename failed
     assert home.is_dir() and not Path(cwd).is_relative_to(home)
+
+
+def test_cleanup_leftover_removing_deletes_stale_folders_only(tmp_path):
+    home = tmp_path / ".dealora"
+    home.mkdir()
+    stale = tmp_path / ".dealora-removing-1234"
+    (stale / "nested").mkdir(parents=True)
+    (stale / "nested" / "file.txt").write_text("leftover", encoding="utf-8")
+    unrelated = tmp_path / ".dealora-other"
+    unrelated.mkdir()
+
+    dealora_win.cleanup_leftover_removing(home)
+
+    assert not stale.exists()
+    assert home.is_dir()
+    assert unrelated.is_dir()
