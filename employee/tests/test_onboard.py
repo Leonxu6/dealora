@@ -26,7 +26,31 @@ ACME = {
 def answer(home: Path, answers: dict) -> None:
     onboard.save_answers(home, answers)
 
+def assert_reply_commitment_rules(reply: str) -> None:
+    """Both reply skills must prevent unauthorized future-action commitments."""
+    assert "事实信息" in reply
+    assert "未来行动承诺" in reply
 
+    # Authorization must cover the action and its deadline.
+    assert "具体行动" in reply
+    assert "相应期限" in reply or "完成期限" in reply
+
+    assert "内部安排" in reply
+    assert "跟进日程" in reply
+    assert "不带具体期限" in reply
+
+    # The skill must teach the distinction with concrete examples.
+    assert "I'll get back to you tomorrow morning." in reply
+    assert "I'll confirm and get back to you." in reply
+    assert (
+    "老板明确要求明天上午向客户回复" in reply
+    or "老板明确授权明天上午回复客户" in reply
+)
+    assert "Our meeting is scheduled for Friday." in reply
+    assert (
+    "事实陈述" in reply
+    or "不是承诺未来行动" in reply
+)
 # ------------------------------------------------------------------------------- templates
 
 def test_fill_values_spacing_and_empty_lines():
@@ -143,6 +167,25 @@ def test_the_dealora_preset_brings_every_part_of_the_employee():
     assert "knowledge/company.md" not in files and "knowledge/dealora-product.md" in files
 
 
+def test_default_handle_reply_checks_future_action_commitments():
+    files = onboard.employee_files(ACME)
+    reply = files["skills/handle-reply/SKILL.md"].decode("utf-8")
+
+    assert_reply_commitment_rules(reply)
+
+
+def test_dealora_handle_reply_checks_future_action_commitments():
+    answers = {
+        **json.loads((HERE / "presets/dealora/company.json").read_text(encoding="utf-8")),
+        "preset": "dealora",
+    }
+    files = onboard.employee_files(answers)
+    reply = files["skills/handle-reply/SKILL.md"].decode("utf-8")
+
+    assert_reply_commitment_rules(reply)
+    assert "不要擅自承诺具体回复时间" in reply
+    assert "当场承诺书面数字及计费起点" not in reply
+
 @pytest.mark.parametrize("region, zone", [
     ("Singapore", "Asia/Singapore"), ("新加坡", "Asia/Singapore"), ("Kuala Lumpur, Malaysia", "Asia/Kuala_Lumpur"),
     ("Japan", "Asia/Tokyo"), ("深圳", "Asia/Shanghai"), ("London and Manchester", "Europe/London"),
@@ -226,7 +269,13 @@ def test_what_she_says_about_price_reaches_her_notes_and_her_reply_rules(tmp_pat
     notes = (tmp_path / "desk" / "knowledge" / "company.md").read_text(encoding="utf-8")
     assert "照老板给的口径回答：「From S$40 a kilo; 10% off above 20 kilos a month」" in notes
     reply = (tmp_path / "employee" / "skills" / "handle-reply" / "SKILL.md").read_text(encoding="utf-8")
-    assert "| 嫌贵、问价格 | 照公司资料里老板给的价格口径回答，口径以外的数字不说；再请对方约" in reply
+    # The exact configured price belongs in company knowledge, not duplicated in the skill.
+    assert "照公司资料里老板给的价格口径回答" in reply
+    assert "From S$40 a kilo; 10% off above 20 kilos a month" in notes
+
+    # Pricing guidance does not authorize invented facts or delivery deadlines.
+    assert "必须先核对价格及其他事实是否有来源" in reply
+    assert "不擅自报数字或承诺报价期限" in reply
 
 
 def test_preset_answers_replace_the_old_ones_and_none_drops_the_preset(tmp_path, monkeypatch):
