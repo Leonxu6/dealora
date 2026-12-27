@@ -391,6 +391,13 @@ cmd_doctor() {
   if [ -n "$HERMES" ]; then
     version="$(h --version 2>/dev/null | grep -Eo 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
     if [ "$version" = "$want" ]; then ok "Hermes Agent $version"; else warn "Hermes Agent ${version:-unknown}; this release is tested with $want"; fi
+    if [ -n "$py" ]; then
+      local bridge_bad=0 problem
+      while IFS= read -r problem; do
+        if [ -n "$problem" ]; then bad "$problem"; bridge_bad=1; fi
+      done < <("$py" "$REPO/employee/scripts/status.py" "$PROFILE_HOME" --check-runtime || true)
+      if [ "$bridge_bad" = 0 ]; then ok "Hermes runtime interfaces"; fi
+    fi
   else
     bad "Hermes not found in $ROOT"
   fi
