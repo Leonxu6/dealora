@@ -198,6 +198,58 @@ def test_agenda_cancel_needs_a_reason(store, company):
     assert store.agenda_get(daily["id"])["status"] == "open"
 
 
+def test_closing_a_reminder_clears_or_updates_the_companys_next_action(store, company):
+    # Cancelling the only reminder clears next_action and next_action_at.
+    only = call("agenda_add", title="给 Acme 找联系人", in_hours=2, company="acme-ltd")["reminder"]
+    call("agenda_cancel", id=only["id"], reason="已经找到了")
+    saved = store.get_company(company["id"])
+    assert saved["next_action"] is None and saved["next_action_at"] is None
+
+    # With a follow-up and another reminder, cancelling the recorded one falls back to the remaining follow-up.
+    first_email()
+    follow = store.agenda_list(company_id=company["id"])[0]
+    prep = call("agenda_add", title="查 Acme 新门店", in_hours=4, company="acme-ltd")["reminder"]
+    assert store.get_company(company["id"])["next_action"] == "查 Acme 新门店"
+    call("agenda_cancel", id=prep["id"], reason="门店还没开")
+    saved = store.get_company(company["id"])
+    assert saved["next_action"] == "等回复；到期没回就跟进" and saved["next_action_at"] == follow["due_at"]
+
+    # When the last reminder is handed over and settled as done, next_action is cleared.
+    event = inbox.agenda_due(store, [store.agenda_get(follow["id"])])
+    assert store.get_company(company["id"])["next_action"] == "等回复；到期没回就跟进"
+    inbox.settle(store, event["id"])
+    saved = store.get_company(company["id"])
+    assert saved["next_action"] is None and saved["next_action_at"] is None
+
+    # Non-timed notes (like a bounce or manual note) stay until overwritten, unless the company is closed.
+    call("company_update", company="acme-ltd", next_action="等周五电话确认", next_action_at="")
+    extra = call("agenda_add", title="发样品清单", in_hours=3, company="acme-ltd")["reminder"]
+    store.agenda_done(extra["id"])
+    assert store.get_company(company["id"])["next_action"] is None
+    call("company_update", company="acme-ltd", next_action="等周五电话确认")
+    closed = call("company_update", company="acme-ltd", stage="closed", close_reason="项目取消")
+    assert closed["company"]["next_action"] is None and closed["company"]["next_action_at"] is None
+
+
+@pytest.mark.parametrize("source", ["bounce", "manual"])
+def test_closing_unrelated_reminders_preserves_untimed_notes(store, company, source):
+    first = call("agenda_add", company="acme-ltd", title="Review", in_hours=2)["reminder"]
+    last = call("agenda_add", company="acme-ltd", title="Research", in_hours=4)["reminder"]
+    if source == "bounce":
+        inbox.bounced(store, company, {"id": 1}, company["contact_email"], "Mailbox unavailable")
+    else:
+        store.update_company(company["id"], next_action="Call the owner", next_action_at=None)
+    before = store.get_company(company["id"])
+    assert before["next_action"] and not before["next_action_at"]
+
+    call("agenda_cancel", id=first["id"], reason="No longer relevant")
+    assert store.get_company(company["id"])["next_action"] == before["next_action"]
+    store.agenda_done(last["id"])
+    after = store.get_company(company["id"])
+    assert after["next_action"] == before["next_action"]
+    assert after["next_action_at"] == before["next_action_at"]
+
+
 # ---------- email ----------
 
 def test_first_email_leaves_one_follow_up_and_cannot_be_sent_twice(store, company):

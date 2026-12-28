@@ -245,6 +245,57 @@ def drop_drafts(db: sqlite3.Connection, company_id: int, note: str, kind: str | 
 # A company in one of these stages is being worked and must always have a next step.
 ACTIVE_STAGES = ("researched", "needs_contact", "emailed", "replied", "demo_booked")
 MAX_ATTEMPTS = 3
+_FOLLOW_UP_NOTES = (
+    "到期没回就跟进",
+    "对方回过信，到期没再回就跟进一次",
+    "已经跟进过两次：到期仍没回就结案",
+)
+
+
+def _reminder_action(row: sqlite3.Row | dict[str, Any]) -> str:
+    title = row["title"] or ""
+    if row["kind"] == "follow_up":
+        note = next((n for n in _FOLLOW_UP_NOTES if title.endswith(f"（{n}）")), None)
+        if note:
+            return f"等回复；{note}"
+    return title
+
+
+def _sync_company_next_action(db: sqlite3.Connection, company_id: int | None) -> None:
+    """Keep companies.next_action / next_action_at aligned with open reminders after one closes."""
+    if not company_id:
+        return
+    company = db.execute("SELECT stage, next_action, next_action_at FROM companies WHERE id = ?",
+                         (company_id,)).fetchone()
+    if company is None:
+        return
+    if company["stage"] == "closed":
+        if company["next_action"] is not None or company["next_action_at"] is not None:
+            db.execute("UPDATE companies SET next_action = NULL, next_action_at = NULL WHERE id = ?", (company_id,))
+        return
+    # Untimed bounce and owner notes do not belong to any reminder.
+    if company["next_action"] and not company["next_action_at"]:
+        return
+    active = db.execute(
+        """
+        SELECT title, due_at, kind FROM agenda a
+        WHERE a.company_id = ? AND (a.status = 'open' OR
+              (a.status = 'due' AND (a.inbox_id IS NULL OR EXISTS (
+                  SELECT 1 FROM inbox i WHERE i.id = a.inbox_id
+                    AND i.status IN ('pending', 'delivered', 'running')))))
+        ORDER BY a.due_at, a.id
+        """,
+        (company_id,),
+    ).fetchall()
+    if active:
+        if any(r["due_at"] == company["next_action_at"] and _reminder_action(r) == company["next_action"]
+               for r in active):
+            return
+        chosen = active[0]
+        db.execute("UPDATE companies SET next_action = ?, next_action_at = ? WHERE id = ?",
+                   (_reminder_action(chosen), chosen["due_at"], company_id))
+    elif company["next_action_at"]:
+        db.execute("UPDATE companies SET next_action = NULL, next_action_at = NULL WHERE id = ?", (company_id,))
 
 
 def _clock() -> datetime:
@@ -418,6 +469,12 @@ class OpsMixin:
             status = "failed" if row["attempts"] >= MAX_ATTEMPTS else "pending"
             db.execute("UPDATE inbox SET status = ?, note = ?, finished_at = ? WHERE id = ?",
                        (status, note, _now() if status == "failed" else None, event_id))
+            if status == "failed":
+                companies = [r["company_id"] for r in db.execute(
+                    "SELECT DISTINCT company_id FROM agenda WHERE inbox_id = ? AND company_id IS NOT NULL",
+                    (event_id,)).fetchall()]
+                for company_id in companies:
+                    _sync_company_next_action(db, company_id)
             return status
 
     def inbox_cancel(self, event_id: int, note: str) -> None:
@@ -493,10 +550,14 @@ class OpsMixin:
     def agenda_cancel(self, agenda_id: int, reason: str | None = None) -> dict[str, Any] | None:
         ts = _now()
         with self.connect() as db:
-            db.execute("UPDATE agenda SET status = 'cancelled', note = CASE WHEN ? IS NULL THEN note ELSE"
-                       " COALESCE(note || char(10), '') || '取消原因：' || ? END, updated_at = ?, done_at = ?"
-                       " WHERE id = ? AND status IN ('open', 'due')", (reason, reason, ts, ts, agenda_id))
-            return _row(db.execute("SELECT * FROM agenda WHERE id = ?", (agenda_id,)).fetchone())
+            changed = db.execute("UPDATE agenda SET status = 'cancelled', note = CASE WHEN ? IS NULL THEN note ELSE"
+                                 " COALESCE(note || char(10), '') || '取消原因：' || ? END, updated_at = ?, done_at = ?"
+                                 " WHERE id = ? AND status IN ('open', 'due')",
+                                 (reason, reason, ts, ts, agenda_id)).rowcount
+            row = _row(db.execute("SELECT * FROM agenda WHERE id = ?", (agenda_id,)).fetchone())
+            if changed and row and row.get("company_id"):
+                _sync_company_next_action(db, row["company_id"])
+            return row
 
     def agenda_cancel_company(self, company_id: int, kind: str | None = None, reason: str | None = None) -> int:
         sql, args = "UPDATE agenda SET status = 'cancelled', updated_at = ?, done_at = ?", [_now(), _now()]
@@ -509,7 +570,10 @@ class OpsMixin:
             sql += " AND kind = ?"
             args.append(kind)
         with self.connect() as db:
-            return db.execute(sql, args).rowcount
+            changed = db.execute(sql, args).rowcount
+            if changed:
+                _sync_company_next_action(db, company_id)
+            return changed
 
     def agenda_reschedule(self, agenda_id: int, due_at: str, note: str | None = None) -> dict[str, Any] | None:
         due = datetime.fromisoformat(due_at).isoformat(timespec="seconds")
@@ -532,6 +596,8 @@ class OpsMixin:
             else:
                 db.execute("UPDATE agenda SET status = 'done', done_at = ?, updated_at = ? WHERE id = ?",
                            (ts, ts, agenda_id))
+                if row["company_id"]:
+                    _sync_company_next_action(db, row["company_id"])
 
     def agenda_take_due(self, now_iso: str, limit: int = 5) -> list[dict[str, Any]]:
         """Open reminders whose time has come, oldest first (they are not changed here)."""

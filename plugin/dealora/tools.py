@@ -120,6 +120,8 @@ def company_update(args: dict, **kwargs: Any) -> str:
     closing = fields.get("stage") == "closed"
     if fields.get("stage", company["stage"]) == "closed" and not fields.get("close_reason", company["close_reason"]):
         raise ValueError("结案必须写 close_reason：为什么不再跟这家公司")
+    if closing and "next_action" not in fields and "next_action_at" not in fields:
+        fields.update(next_action=None, next_action_at=None)
     s = store()
     record = s.update_company(company["id"], **fields)
     cancelled = 0
@@ -127,6 +129,8 @@ def company_update(args: dict, **kwargs: Any) -> str:
         cancelled = s.agenda_cancel_company(company["id"], reason="公司已结案")
     elif fields.get("do_not_contact"):
         cancelled = s.agenda_cancel_company(company["id"], kind="follow_up", reason="公司已标记为不再联系")
+    if cancelled:
+        record = s.get_company(company["id"]) or record
     return json_out(company=_brief(record), **({"agenda_cancelled": cancelled} if cancelled else {}))
 
 
@@ -467,6 +471,8 @@ def email_mark_handled(args: dict, **kwargs: Any) -> str:
         cancelled = s.agenda_cancel_company(company["id"], reason="对方要求不要再联系，公司已结案")
     elif intent == "meeting_agreed":
         cancelled = s.agenda_cancel_company(company["id"], kind="follow_up", reason="对方已同意见面")
+    if cancelled:
+        record = s.get_company(company["id"]) or record
     return json_out(handled=email["id"], company=_brief(record), **({"agenda_cancelled": cancelled} if cancelled else {}))
 
 
