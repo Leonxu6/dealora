@@ -489,6 +489,15 @@ class Dealora:
                 self.ok(f"Hermes Agent {version}")
             else:
                 self.warn(f"Hermes Agent {version or 'unknown'}; this release is tested with {want}")
+            bridge_problems = [
+                line for line in self.capture("scripts/status.py", str(self.profile_home), "--check-runtime").splitlines()
+                if line.strip()
+            ]
+            if bridge_problems:
+                for problem in bridge_problems:
+                    self.bad(problem)
+            else:
+                self.ok("Hermes runtime interfaces")
         else:
             self.bad(f"Hermes not found in {self.root}")
 

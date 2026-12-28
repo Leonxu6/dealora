@@ -76,3 +76,49 @@ def test_she_reports_in_the_language_the_boss_chose(tmp_path, capsys, monkeypatc
     assert capsys.readouterr().out.startswith("  已暫停：")
     status.main([str(tmp_path), "--resume", "--lang", "en"])
     assert capsys.readouterr().out == "  She carries on.\n"
+
+
+def test_check_runtime_runs_bridge_doctor_and_deduplicates_scheduler_problems(tmp_path, capsys, monkeypatch):
+    store = _profile(tmp_path)
+    runtime_dir = tmp_path / "fake_runtime"
+    (runtime_dir / "tools").mkdir(parents=True)
+    (runtime_dir / "gateway" / "outbound").mkdir(parents=True)
+    (runtime_dir / "agent").mkdir(parents=True)
+    (runtime_dir / "tools" / "bot_live_delivery.py").write_text(
+        "def deliver_to_live_owner(*a, **k): pass\n"
+        "def find_canonical_live_owner(*a, **k): pass\n"
+        "def read_delivery_result(*a, **k): pass\n",
+        encoding="utf-8",
+    )
+    (runtime_dir / "hermes_time.py").write_text("def get_timezone_name(): return 'UTC'\n", encoding="utf-8")
+    (runtime_dir / "gateway" / "outbound" / "send.py").write_text(
+        "def send_message_tool(*a, **k): return '{}'\n", encoding="utf-8"
+    )
+    (runtime_dir / "gateway" / "whatsapp_identity.py").write_text(
+        "def expand_whatsapp_aliases(x): return {x}\n", encoding="utf-8"
+    )
+    (runtime_dir / "agent" / "secret_scope.py").write_text(
+        "def load_env_file(p): return {}\n", encoding="utf-8"
+    )
+
+    real_run = status.subprocess.run
+
+    def fake_run(cmd, *args, **kwargs):
+        if cmd[:2] == ["fake-hermes", "--print-runtime-command"]:
+            return status.subprocess.CompletedProcess(cmd, 0, f'["{sys.executable.replace(chr(92), chr(92)*2)}"]\n', "")
+        return real_run(cmd, *args, **kwargs)
+
+    monkeypatch.setenv("HERMES", "fake-hermes")
+    monkeypatch.setattr(status.subprocess, "run", fake_run)
+    monkeypatch.setattr(status, "runtime_path", lambda hermes: [str(runtime_dir)])
+
+    assert status.main([str(tmp_path), "--check-runtime"]) == 0
+    assert capsys.readouterr().out == ""
+
+    # Break WhatsApp's send_message_tool and hermes_time; hermes_time is already in scheduler_problems.
+    (runtime_dir / "gateway" / "outbound" / "send.py").write_text("x = 1\n", encoding="utf-8")
+    (runtime_dir / "hermes_time.py").write_text("x = 1\n", encoding="utf-8")
+    store.meta_set("scheduler_problems", "the runtime's time zone module has no get_timezone_name")
+
+    assert status.main([str(tmp_path), "--check-runtime"]) == 1
+    assert capsys.readouterr().out.splitlines() == ["the runtime's outbound sender has no send_message_tool"]

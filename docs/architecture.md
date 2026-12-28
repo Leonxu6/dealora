@@ -78,7 +78,9 @@ The 20 [tools](../plugin/dealora/tools.py) are `company_add/update/get/list`, `e
 `work_order_list/get` and `worklog_get`. Their schemas, the event texts, the job description and the skills are
 written in Chinese for the model. What the boss reads follows the `language` setting: `zh-hant` (default), `zh`, `en`.
 
-The runtime internals the plugin depends on are kept in [`hermes_bridge.py`](../plugin/dealora/hermes_bridge.py):
+The runtime internals the plugin depends on are kept in [`hermes_bridge.py`](../plugin/dealora/hermes_bridge.py) (plus
+`agent.secret_scope.load_env_file` in [`envfile.py`](../plugin/dealora/envfile.py), which falls back to a standard-library
+reader):
 the Bot Chat delivery functions; four tables of the runtime's `state.db`, opened read-only (`session_admissions`,
 `sessions`, `messages`, and `session_model_usage` for spend); its time-zone function; the gateway's outbound send
 function and its WhatsApp alias lookup, for the boss's WhatsApp; and the `sessions discard` command. They are
@@ -450,11 +452,14 @@ minutes of grace), and the daily review reminder cannot be cancelled.
 **At every gateway start**, in the scheduler thread (`Engine.boot`):
 
 1. **Self-check.** The bridge confirms the three Bot Chat delivery functions, the time-zone function and, if
-   `state.db` exists, the columns it reads in `session_admissions`, `sessions` and `messages`. On any problem each
-   tick writes the heartbeat and does nothing else, so nothing is fed and no mail is read; the problem shows in her
-   status note, the `health` and `overview` RPCs, `dealora status`, and `dealora doctor`, which counts it as a
-   problem. It runs once per start and does not cover `sessions discard`, `session_model_usage`, the WhatsApp
-   functions, hook arguments or the shape of delegation results.
+   `state.db` exists, the columns it reads in `session_admissions`, `sessions` (including `archived`),
+   `session_model_usage` (so a renamed usage column never quietly freezes the day's spend estimate below the cap) and
+   `messages`. On any problem each tick writes the heartbeat and does nothing else, so nothing is fed and no mail is
+   read; the problem shows in her status note, the `health` and `overview` RPCs, `dealora status`, and
+   `dealora doctor`, which counts it as a problem. Non-scheduler touches (`send_message_tool` and
+   `expand_whatsapp_aliases` for WhatsApp, and `agent.secret_scope.load_env_file` for `.env` files) are checked by
+   `dealora doctor` instead of stopping the scheduler. Self-check runs once per start and does not cover
+   `sessions discard`, hook arguments or the shape of delegation results.
 2. **The cut turn**, left open by the dead process: a boss turn from the workbench becomes a recorded question plus a
    `boss_followup`; a turn that carried helper results becomes a `worker_problem`; an event turn, the boss's phone
    messages included, is left to reconciliation.
@@ -483,6 +488,15 @@ requeues whatever the crash left in flight. A failed discard is retried each min
 [`run_gateway.py`](../employee/scripts/run_gateway.py)), and the service `dealora service install` sets up runs the same
 loop; Docker uses `restart: unless-stopped`. The workbench calls the employee alive while the
 heartbeat is under 60 s old.
+
+### Upgrading the runtime
+
+The runtime is pinned in [`workbench/HERMES_REF`](../workbench/HERMES_REF) (and in [`deploy/Dockerfile`](../deploy/Dockerfile)). Before bumping the pin:
+
+1. **Check every private runtime touch** in [`hermes_bridge.py`](../plugin/dealora/hermes_bridge.py) and [`envfile.py`](../plugin/dealora/envfile.py): `tools.bot_live_delivery`, the four `state.db` tables (`session_admissions`, `sessions`, `session_model_usage`, `messages`), `hermes_time.get_timezone_name`, `gateway.outbound.send.send_message_tool`, `gateway.whatsapp_identity.expand_whatsapp_aliases`, and `agent.secret_scope.load_env_file`.
+2. **Check public and hook contracts** that `self_check` cannot inspect statically: hook names and keyword arguments in [`hooks.py`](../plugin/dealora/hooks.py), the `[ASYNC DELEGATION BATCH COMPLETE — …]` header and `delegate_task` arguments in [`delegation.py`](../plugin/dealora/delegation.py), `hermes sessions discard <id> --yes`, and `--print-runtime-command`.
+3. **Rebuild the workbench overlay** (`workbench/scripts/build.sh --test`) to confirm [`hermes-desktop.patch`](../workbench/patches/hermes-desktop.patch) applies cleanly and the contract tests pass.
+4. **Boot a test profile and run `dealora doctor` and `dealora status`** after the gateway creates `state.db`, confirming `Hermes runtime interfaces` passes and `scheduler_problems` is empty.
 
 ## 10. Data model
 

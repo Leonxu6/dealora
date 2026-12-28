@@ -24,6 +24,9 @@ the public ``hermes sessions discard`` command.)
 7. ``gateway.whatsapp_identity.expand_whatsapp_aliases()``: the ids WhatsApp knows one person by
    (their number, a "LID"), as the runtime matches them, to know the boss when they write.
 
+(``envfile.py`` also uses ``agent.secret_scope.load_env_file`` when available, with a standard-library
+fallback; ``doctor_check`` verifies it alongside items 6 and 7 without stopping the scheduler.)
+
 Hermes modules are imported inside functions, so the plugin package imports without Hermes.
 """
 
@@ -300,6 +303,17 @@ def whatsapp_aliases(identifier: str) -> set[str]:
         bare = re.sub(r"[:@].*$", "", identifier.strip()).lstrip("+")
         return {bare} if bare else set()
 
+_STATE_TABLES: tuple[tuple[str, set[str]], ...] = (
+    ("session_admissions", {"request_id", "status", "outcome", "target_session_id",
+                            "principal_id", "seq", "admission_id"}),
+    ("sessions", {"id", "title", "archived", "estimated_cost_usd", "started_at"}),
+    ("session_model_usage", {"model", "billing_provider", "billing_base_url", "input_tokens", "output_tokens",
+                             "cache_read_tokens", "cache_write_tokens", "estimated_cost_usd"}),
+    ("messages", {"session_id", "role", "content", "tool_calls", "tool_call_id",
+                  "tool_name", "reasoning", "reasoning_content", "timestamp"}),
+)
+
+
 def self_check(home: Path) -> list[str]:
     """Problems that would stop the scheduler from working, as plain sentences. Empty = fine."""
     problems: list[str] = []
@@ -320,14 +334,78 @@ def self_check(home: Path) -> list[str]:
     if state.exists():
         try:
             with closing(_state_db(home)) as db:
-                for table, needed in (("session_admissions", {"request_id", "status", "outcome", "target_session_id",
-                                                              "principal_id", "seq", "admission_id"}),
-                                      ("sessions", {"id", "title", "estimated_cost_usd", "started_at"}),
-                                      ("messages", {"session_id", "role", "content", "tool_calls", "tool_call_id",
-                                                    "tool_name", "reasoning", "reasoning_content", "timestamp"})):
+                for table, needed in _STATE_TABLES:
                     columns = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
-                    if needed - columns:
+                    if not columns:
+                        problems.append(f"the session database has no {table} table")
+                    elif needed - columns:
                         problems.append(f"the session database's {table} table has no {', '.join(sorted(needed - columns))}")
         except sqlite3.Error as exc:
             problems.append(f"the session database cannot be read: {exc}")
     return problems
+
+
+def whatsapp_check() -> list[str]:
+    """Runtime hooks used only for WhatsApp: broken, they belong in `dealora doctor` rather than
+    stopping the scheduler."""
+    problems: list[str] = []
+    try:
+        from gateway.outbound import send
+        if not callable(getattr(send, "send_message_tool", None)):
+            problems.append("the runtime's outbound sender has no send_message_tool")
+    except Exception as exc:
+        problems.append(f"the runtime's outbound sender module did not load: {exc}")
+    try:
+        from gateway import whatsapp_identity
+        if not callable(getattr(whatsapp_identity, "expand_whatsapp_aliases", None)):
+            problems.append("the runtime's WhatsApp identity module has no expand_whatsapp_aliases")
+    except Exception as exc:
+        problems.append(f"the runtime's WhatsApp identity module did not load: {exc}")
+    return problems
+
+
+def secret_scope_check() -> list[str]:
+    """Runtime .env reader used by envfile.py (which has a standard-library fallback)."""
+    try:
+        from agent import secret_scope
+        if not callable(getattr(secret_scope, "load_env_file", None)):
+            return ["the runtime's secret_scope module has no load_env_file"]
+    except Exception as exc:
+        return [f"the runtime's secret_scope module did not load: {exc}"]
+    return []
+
+
+def doctor_check(home: Path | None = None) -> list[str]:
+    """Every private runtime touch the plugin and setup rely on, for `dealora doctor`."""
+    problems = self_check(Path(home)) if home is not None else []
+    return problems + whatsapp_check() + secret_scope_check()
+
+
+def _not_here(entry: str, here: Path) -> bool:
+    try:
+        return Path(entry or ".").resolve() != here
+    except OSError:
+        return True
+
+
+def _main(argv: list[str] | None = None) -> int:
+    import argparse
+    here = Path(__file__).resolve().parent
+    # Running this file as a script puts plugin/dealora on sys.path, where tools.py would shadow Hermes's tools/.
+    sys.path[:] = [entry for entry in sys.path if _not_here(entry, here)]
+    for folder in reversed(json.loads(os.environ.get("DEALORA_RUNTIME_PATH") or "[]")):
+        if folder and folder not in sys.path:
+            sys.path.insert(0, folder)
+    parser = argparse.ArgumentParser(description="Check the runtime internals Dealora relies on.")
+    parser.add_argument("--doctor", action="store_true", help="run all runtime checks for dealora doctor")
+    parser.add_argument("home", nargs="?", help="profile home (checks state.db if present)")
+    args = parser.parse_args(argv)
+    home = Path(args.home).expanduser() if args.home else None
+    found = doctor_check(home) if args.doctor else (self_check(home) if home else doctor_check(None))
+    for item in found:
+        print(item)
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_main())

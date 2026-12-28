@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
 import sys
 from datetime import datetime, time
 from pathlib import Path
@@ -24,7 +25,7 @@ sys.path.insert(0, str(REPO / "plugin"))
 sys.path.insert(0, str(REPO / "employee"))
 
 import lines  # noqa: E402
-from bindkit import Config  # noqa: E402
+from bindkit import NEUTRAL, Config, runtime_path  # noqa: E402
 from dealora import pause, scheduler, spend  # noqa: E402
 from dealora.clock import TZ  # noqa: E402
 from dealora.core import DEFAULTS  # noqa: E402
@@ -100,6 +101,41 @@ def mail_problems(store: Store, lang: str = "en") -> list[str]:
     return [lines.line("problem_mail_down", lang, since=since, detail=str(problem.get("detail", ""))[:120])]
 
 
+def runtime_problems(home: Path, hermes: str = "") -> list[str]:
+    """Check the runtime internals the plugin and setup rely on, in the runtime's own Python."""
+    hermes = hermes or os.environ.get("HERMES") or ""
+    if not hermes:
+        return []
+    try:
+        printed = subprocess.run([hermes, "--print-runtime-command", "--module", "site"], cwd=NEUTRAL,
+                                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        command = json.loads(printed.stdout)
+        python = str(command[0])
+    except (OSError, ValueError, TypeError, IndexError, subprocess.SubprocessError) as exc:
+        return [f"could not inspect the runtime's Python: {exc}"]
+    folders = runtime_path(hermes)
+    if not folders:
+        return ["could not read the runtime's import path"]
+    env = dict(os.environ, DEALORA_RUNTIME_PATH=json.dumps(folders), PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+    env.pop("PYTHONHOME", None)
+    env.pop("PYTHONPATH", None)
+    try:
+        done = subprocess.run([python, str(REPO / "plugin" / "dealora" / "hermes_bridge.py"), "--doctor", str(home)],
+                              cwd=NEUTRAL, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=60, env=env)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return [f"could not check the runtime's interfaces: {exc}"]
+    if done.returncode not in (0, 1):
+        lines_out = (done.stderr or done.stdout or f"exit {done.returncode}").strip().splitlines()
+        return [f"could not check the runtime's interfaces: {lines_out[-1] if lines_out else done.returncode}"]
+    found = [line.strip() for line in (done.stdout or "").splitlines() if line.strip()]
+    db = home / "plugin-data" / "dealora" / "dealora.db"
+    recorded: set[str] = set()
+    if db.is_file():
+        recorded = {p for p in (Store(db).meta_get("scheduler_problems") or "").split("; ") if p}
+    return [p for p in found if p not in recorded]
+
+
 def toggle(home: Path, on: bool, lang: str) -> int:
     """The boss's pause from the terminal. The scheduler reads it from the database every tick."""
     db = home / "plugin-data" / "dealora" / "dealora.db"
@@ -123,12 +159,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--profile", help="her profile, to read the currency and the cap from her settings")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--problems", action="store_true", help="print only what is broken, one per line")
+    parser.add_argument("--check-runtime", action="store_true",
+                        help="check the runtime internals Dealora relies on (for dealora doctor)")
     parser.add_argument("--pause", action="store_true", help="pause her: she answers the boss, sends nothing")
     parser.add_argument("--resume", action="store_true", help="let her carry on after a pause")
     parser.add_argument("--lang", choices=lines.LANGUAGES, help="this language, not the boss's")
     args = parser.parse_args(argv)
     home = args.home.expanduser()
     lang = args.lang or lines.boss_language(home)
+    if args.check_runtime:
+        found = runtime_problems(home)
+        if found:
+            print("\n".join(found))
+        return 1 if found else 0
     if args.pause or args.resume:
         return toggle(home, args.pause, lang)
     data = gather(home, {} if args.problems else settings_of(args.profile), lang)
