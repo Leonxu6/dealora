@@ -349,6 +349,19 @@ def test_unsubscribe_closes_the_company_and_cancels_its_reminders(store, company
     assert "error" in call("email_send", company="acme-ltd", subject="s", body="b", kind="follow_up")
 
 
+def test_a_proposed_meeting_waits_for_confirmation(store, company):
+    first_email()
+    assert follow_ups(store, company["id"])
+    inbound = store.receive_email(company["id"], "buyer@acme.example", "dora@dealora.example", "Re: 你好", "周五三点")
+    inbox.reply_arrived(store, inbound["id"])
+    assert not follow_ups(store, company["id"])
+    pending = call("email_mark_handled", email_id=inbound["id"], intent="interested")
+    assert pending["company"]["stage"] == "replied"
+    confirmed = call("email_mark_handled", email_id=inbound["id"], intent="meeting_agreed")
+    assert confirmed["company"]["stage"] == "demo_booked"
+    assert store.get_email(inbound["id"])["intent"] == "meeting_agreed"
+
+
 def test_meeting_agreed_books_the_demo_and_other_intents_mark_replied(store, company):
     first_email()
     own = call("agenda_add", title="准备 Acme 的演示", in_hours=5, company="acme-ltd")["reminder"]
