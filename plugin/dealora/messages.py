@@ -121,6 +121,20 @@ TEXT: dict[str, dict[str, Any]] = {
               "meanwhile are not lost and are read once it connects. If this lasts, check this computer's network "
               "or run dealora doctor.",
     },
+    "mail_uncertain.title": {
+        "zh-hant": "有一封給 {company} 的信不確定有沒有發出去",
+        "zh": "有一封给 {company} 的信不确定有没有发出去",
+        "en": "Not sure whether an email to {company} went out",
+    },
+    "mail_uncertain.body": {
+        "zh-hant": "剛才給 {company}（{to}）發「{subject}」時中途中斷，系統在已傳送郵件裡沒找到副本。"
+                   "為免重複發信，Dora 不會自動重發；請你在郵箱的「已傳送郵件」裡看一眼，再告訴她這封信到底有沒有發出去。",
+        "zh": "刚才给 {company}（{to}）发「{subject}」时中途中断，系统在已发送文件夹里没找到副本。"
+              "为免重复发信，Dora 不会自动重发；请你在邮箱的「已发送」里看一眼，再告诉她这封信到底有没有发出去。",
+        "en": 'Sending "{subject}" to {company} ({to}) was cut off and no copy appeared in Sent. So it is not sent '
+              "twice, Dora will not resend it on her own; please check your Sent folder and let her know whether it "
+              "went out.",
+    },
     # The boss's phone (Telegram or WhatsApp): what she pushes there, and what the commands answer.
     "phone.decision_title": {"zh-hant": "等你決定：{title}", "zh": "等你决定：{title}", "en": "Your call: {title}"},
     "phone.recommendation": {"zh-hant": "Dora 的建議：{text}", "zh": "Dora 的建议：{text}", "en": "Dora suggests: {text}"},

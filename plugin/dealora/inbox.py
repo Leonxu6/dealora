@@ -26,6 +26,7 @@ KINDS: dict[str, tuple[int, str]] = {
     "reply":             (10, "客户回信"),
     "worker_problem":    (20, "子 agent 出问题"),
     "bounce":            (25, "退信"),
+    "mail_uncertain":    (25, "发信结果不确定"),
     "decision_due":      (30, "请示到期"),
     "owner_mail":        (35, "老板亲自写了信"),
     "agenda_due":        (40, "日程到点"),
@@ -203,6 +204,33 @@ def sent_confirmed(store: Store, email: dict[str, Any]) -> None:
         if item["direction"] == "out" and item["id"] < email["id"]:
             earlier.append(item)
     schedule_follow_up(store, company, email, earlier)
+
+
+def mail_uncertain(store: Store, company: dict[str, Any], email: dict[str, Any]) -> dict[str, Any]:
+    """An email cut off mid-send was not found in Sent: keep the duplicate guard, tell her not to
+    resend, and notify the owner once to check their Sent folder."""
+    from . import core, messages, notifier
+    body = (f"发给「{company['name']}」（收件人 {email['to_addr']}，主题「{email['subject']}」）的信"
+            f"（邮件 #{email['id']}）在发送途中中断，未在已发送文件夹里找到副本，不确定对方有没有收到。\n\n"
+            "不要重发这封信（以免对方收到两封）。系统已经通知老板去邮箱的“已发送”里确认；"
+            "等老板告诉你结果后再决定下一步，先给这家公司留好备注或跟进安排。")
+    event = add(store, "mail_uncertain", f"{company['name']} 发信结果不确定", body,
+                dedupe_key=f"mail_uncertain:{email['id']}", company_id=company["id"],
+                payload={"email_id": email["id"]})
+    if not event.get("duplicate"):
+        lang = str(core.setting("language") or "zh-hant")
+        report = store.report_add(
+            "notice",
+            messages.text("mail_uncertain.title", lang, company=company["name"]),
+            messages.text("mail_uncertain.body", lang, company=company["name"],
+                          to=email["to_addr"], subject=email["subject"]),
+            company_id=company["id"],
+        )
+        try:
+            notifier.send(store, report)
+        except Exception:
+            logger.warning("dealora: could not notify the boss about uncertain email #%s", email["id"], exc_info=True)
+    return event
 
 
 def owner_mail(store: Store, company: dict[str, Any], email: dict[str, Any]) -> dict[str, Any]:

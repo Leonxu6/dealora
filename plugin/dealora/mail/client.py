@@ -250,6 +250,41 @@ def new_messages(conn: imaplib.IMAP4, folder: str, after_uid: int,
             yield uid, raw
 
 
+def fetch_by_message_id(conn: imaplib.IMAP4, folder: str, message_id: str, recent: int = 30) -> list[bytes]:
+    """Raw messages in *folder* carrying *message_id*, read without marking them read. Falls back
+    to scanning the newest *recent* messages' Message-ID headers when the server cannot search."""
+    typ, _ = conn.select(_quote(folder), readonly=True)
+    if typ != "OK":
+        return []
+    uids: list[str] = []
+    searched = False
+    try:
+        typ, data = conn.uid("SEARCH", None, "HEADER", "Message-ID", _quote(message_id))
+        if typ == "OK":
+            uids = [u for u in _decode(data[0] or b"").split() if u.isdigit()]
+            searched = True
+    except imaplib.IMAP4.error:
+        pass
+    if not searched:
+        typ, data = conn.uid("SEARCH", None, "ALL")
+        recent_uids = [u for u in _decode(data[0] or b"").split() if u.isdigit()][-recent:] if typ == "OK" else []
+        wanted = message_id.strip().lower()
+        for uid in recent_uids:
+            typ, parts = conn.uid("FETCH", uid, "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
+            if typ == "OK" and any(wanted in _decode(part[1]).lower() for part in parts
+                                   if isinstance(part, tuple) and len(part) > 1):
+                uids.append(uid)
+    found: list[bytes] = []
+    for uid in uids:
+        typ, parts = conn.uid("FETCH", uid, "(BODY.PEEK[])")
+        if typ != "OK":
+            continue
+        raw = b"".join(part[1] for part in parts if isinstance(part, tuple) and len(part) > 1)
+        if raw:
+            found.append(raw)
+    return found
+
+
 def find_message_id(conn: imaplib.IMAP4, folder: str, message_id: str, recent: int = 30) -> bool:
     """Whether a message with this Message-ID is in *folder*. A server that cannot search by
     header gets its newest messages' Message-IDs read instead."""
