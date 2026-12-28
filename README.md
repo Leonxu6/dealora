@@ -240,7 +240,8 @@ dealora stop      # stop her; dealora start to start her again
 ```
 
 Each part of the setup can be run again on its own: `dealora model`, `dealora mail`, `dealora telegram`,
-`dealora whatsapp`.
+`dealora whatsapp`. For researching mainland Chinese companies, `dealora doctor` also checks whether
+`qcc.com`, `gsxt.gov.cn`, and `xiaohongshu.com` are reachable from this machine's network exit.
 
 Docker (servers):
 
