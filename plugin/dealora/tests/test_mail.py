@@ -589,6 +589,8 @@ def server(monkeypatch):
         srv.validity[folder], (srv.folders[folder][-1][0] if srv.folders[folder] else 0) + 1))
     monkeypatch.setattr(client, "new_messages", lambda conn, folder, after: iter(
         [(uid, data) for uid, data in srv.folders[folder] if uid > after]))
+    monkeypatch.setattr(client, "fetch_by_message_id", lambda conn, folder, mid, recent=30: [
+        data for _, data in srv.folders[folder] if message.parse(data).message_id == mid])
     return srv
 
 
@@ -824,3 +826,62 @@ def test_an_owner_email_recorded_by_a_pass_that_stopped_still_reaches_her(store,
     [event] = store.inbox_list()
     assert event["kind"] == "owner_mail" and "我打給你" in event["body"]
     assert sync(store, mailbox).run_once()["owner"] == 0                   # once only
+
+
+def test_a_stale_sending_email_found_in_sent_is_confirmed_and_schedules_follow_up(store, company, mailbox, server):
+    # A copy already sitting in Sent from before the reader's UID cursor (e.g. after a crash/restart).
+    mid = "<crashed-found@shop.example>"
+    server.put("Sent Messages", raw(mailbox.account.address, "other@acme.example", "Other", "Wrong recipient",
+                                    message_id=mid))
+    server.put("Sent Messages", raw(mailbox.account.address, "buyer@acme.example", "合作", "您好",
+                                    message_id=mid))
+    # First pass advances the Sent cursor past those older UIDs.
+    assert sync(store, mailbox).run_once() == {"replies": 0, "bounces": 0, "owner": 0}
+    email = store.send_email(company["id"], "buyer@acme.example", "合作", "您好",
+                             from_addr=mailbox.account.address, kind="first", status="sending", message_id=mid)
+    with store.connect() as db:
+        db.execute("UPDATE emails SET created_at = ? WHERE id = ?", ("2026-12-03T09:50:00+08:00", email["id"]))
+    assert sync(store, mailbox).run_once() == {"replies": 0, "bounces": 0, "owner": 0}
+    saved = store.get_email(email["id"])
+    assert saved["status"] == "sent" and saved["error"] is None
+    assert [item["kind"] for item in store.agenda_list(company_id=company["id"])] == ["follow_up"]
+    assert store.inbox_list() == [] and store.report_list() == []
+
+
+def test_a_stale_sending_email_missing_from_sent_stays_guarded_and_alerts_once(store, company, mailbox, server):
+    sync(store, mailbox).run_once()
+    mid = "<crashed-missing@shop.example>"
+    email = store.send_email(company["id"], "buyer@acme.example", "合作", "您好",
+                             from_addr=mailbox.account.address, kind="first", status="sending", message_id=mid)
+    # Still fresh (< 5 minutes): left alone while SMTP may still be running.
+    with store.connect() as db:
+        db.execute("UPDATE emails SET created_at = ? WHERE id = ?", ("2026-12-03T09:58:00+08:00", email["id"]))
+    sync(store, mailbox).run_once()
+    assert store.inbox_list() == [] and store.report_list() == []
+
+    # Older than 5 minutes and not in Sent (even with a colliding Message-ID to another recipient):
+    # keep the duplicate guard, alert Dora and the owner once.
+    server.put("Sent Messages", raw(mailbox.account.address, "other@acme.example", "Other", "Wrong recipient",
+                                    message_id=mid))
+    with store.connect() as db:
+        db.execute("UPDATE emails SET created_at = ? WHERE id = ?", ("2026-12-03T09:50:00+08:00", email["id"]))
+    sync(store, mailbox).run_once()
+    saved = store.get_email(email["id"])
+    assert saved["status"] == "sending" and saved["error"]
+    assert "error" in call("email_send", company="acme-ltd", subject="合作", body="您好", kind="first")
+    assert "error" in call("email_send", company="acme-ltd", subject="Re: 合作", body="跟进", kind="follow_up")
+    [event] = store.inbox_list()
+    assert event["kind"] == "mail_uncertain" and "不要重发" in event["body"]
+    [report] = store.report_list()
+    assert report["kind"] == "notice" and "Acme Ltd" in report["title"]
+
+    # Repeated passes do not alert a second time.
+    sync(store, mailbox).run_once()
+    assert len(store.inbox_list()) == 1 and len(store.report_list()) == 1
+
+    # If the Sent copy later appears, it still confirms and schedules the follow-up.
+    server.put("Sent Messages", raw(mailbox.account.address, "buyer@acme.example", "合作", "您好",
+                                    message_id=mid))
+    sync(store, mailbox).run_once()
+    assert store.get_email(email["id"])["status"] == "sent"
+    assert [item["kind"] for item in store.agenda_list(company_id=company["id"])] == ["follow_up"]

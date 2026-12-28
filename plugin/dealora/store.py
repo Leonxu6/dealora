@@ -538,8 +538,9 @@ class Store(OpsMixin):
                            " WHERE email_id = ? AND status = 'sending'", (now_iso(), email_id))
             return bool(changed)
 
-    def confirm_sent_copy(self, email_id: int) -> bool:
-        """True if SMTP had already given up and mail sync must now schedule the follow-up."""
+    def confirm_sent_copy(self, email_id: int, *, force: bool = False) -> bool:
+        """True if SMTP had already given up (or *force* is set for a stale row) and mail sync
+        must now schedule the follow-up."""
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT error FROM emails WHERE id = ? AND status = 'sending'", (email_id,)).fetchone()
@@ -548,7 +549,17 @@ class Store(OpsMixin):
             db.execute("UPDATE email_drafts SET status = 'sent', updated_at = ?"
                        " WHERE email_id = ? AND status = 'sending'", (now_iso(), email_id))
             db.execute("COMMIT")
-            return bool(row and row["error"])
+            return bool(row and (force or row["error"]))
+
+    def stale_sending_emails(self, before_iso: str) -> list[dict[str, Any]]:
+        """Outbound emails stuck in 'sending' since *before_iso*, oldest first."""
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT * FROM emails WHERE direction = 'out' AND status = 'sending' AND created_at <= ?"
+                " ORDER BY id",
+                (before_iso,),
+            ).fetchall()
+            return [dict(r) for r in rows]
 
     def email_by_message_id(self, message_id: str) -> dict[str, Any] | None:
         if not message_id:

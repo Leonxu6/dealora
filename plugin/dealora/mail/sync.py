@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import datetime, timedelta
 from typing import Any, Callable
 
 from . import client, message, providers
@@ -20,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 INBOX = "INBOX"
 ATTEMPTS = 5          # passes a message that cannot be read is tried in before it is passed over
+STALE_SENDING_MINUTES = 5
 
 
 class MailSync:
@@ -41,6 +43,7 @@ class MailSync:
             sent = str(self.setting("mail_sent_folder") or "") or client.sent_folder(conn)
             if sent:
                 self._folder(conn, account, sent, lambda raw: self._sent_by_owner(account, raw, counts))
+            self._reconcile_sending(conn, account, sent)
         except MailError:
             raise
         except Exception as exc:
@@ -203,3 +206,33 @@ class MailSync:
             from_name=incoming.from_name or None, sent_by="owner", check_duplicates=False)
         self.events.owner_mail(self.store, company, email)
         counts["owner"] += 1
+
+    def _reconcile_sending(self, conn: Any, account: Account, sent: str | None) -> None:
+        """Emails still 'sending' after a few minutes (e.g. process died mid-SMTP): confirm from
+        Sent by Message-ID if present; otherwise keep the duplicate guard and alert her and the
+        owner once."""
+        cutoff = (datetime.fromisoformat(self.now()) - timedelta(minutes=STALE_SENDING_MINUTES)).isoformat(
+            timespec="seconds")
+        own = account.address.lower()
+        for email in self.store.stale_sending_emails(cutoff):
+            if self.store.inbox_by_dedupe_key(f"mail_uncertain:{email['id']}"):
+                continue
+            confirmed = False
+            if sent and email.get("message_id"):
+                for raw in client.fetch_by_message_id(conn, sent, email["message_id"]):
+                    incoming = message.parse(raw)
+                    if (incoming.from_addr == own
+                            and email["to_addr"].strip().lower() in incoming.to):
+                        if self.store.confirm_sent_copy(email["id"], force=True):
+                            self.events.sent_confirmed(self.store, email)
+                        confirmed = True
+                        break
+            if confirmed:
+                continue
+            if not email.get("error"):
+                self.store.email_set_status(
+                    email["id"], "sending",
+                    error="delivery uncertain: cut off before confirmation and not found in Sent")
+            company = self.store.get_company(email["company_id"])
+            if company:
+                self.events.mail_uncertain(self.store, company, email)
