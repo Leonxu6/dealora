@@ -176,7 +176,7 @@ if [ "$ASK" = 1 ] && [ -t 0 ]; then
   HERMES="$HERMES" "$PY" "$REPO/employee/wizard.py" "$HOME_DIR" --profile "$PROFILE" \
     ${ASK_ARGS[@]+"${ASK_ARGS[@]}"} ${WIZARD_ARGS[@]+"${WIZARD_ARGS[@]}"}
 else
-  say "company profile"
+  tell say company_profile
   onboard ask "$HOME_DIR" ${ASK_ARGS[@]+"${ASK_ARGS[@]}"}
 fi
 
