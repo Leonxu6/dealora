@@ -21,7 +21,7 @@ from . import jobview
 from .clock import TZ
 
 _FOLLOW_UP = {"agenda_due", "decision_due"}
-_ROUTINE = {"idle", "missing_next_step", "prospects_low", "onboarding"}
+_ROUTINE = {"idle", "missing_next_step", "prospects_low"}
 _TEXT_LIMIT = 200
 
 

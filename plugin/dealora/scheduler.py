@@ -232,8 +232,6 @@ class Engine:
     # ---------- agenda → inbox ----------
 
     def promote_agenda(self) -> None:
-        if self.store.inbox_has_open("onboarding"):
-            return                         # she first takes stock; overdue reminders flow after that
         due = self.store.agenda_take_due(self._iso(), limit=20)
         review = [item for item in due if item["kind"] == "recurring" and item["title"] == REVIEW_TITLE]
         if review and not self.store.inbox_has_open("daily_review"):
@@ -370,7 +368,6 @@ class Engine:
         if self._overtaken(event):
             return None                    # dropped; the next tick picks the next one
         event = inbox.gather(self.store, event)
-        event = inbox.refreshed(self.store, event, self._iso())
         attempt = event["attempts"] + 1
         delivery = inbox.delivery_id(self.store, event, attempt)
         answer = self.bridge.deliver(self.home, inbox.render(event), delivery)

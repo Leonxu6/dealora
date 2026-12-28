@@ -164,32 +164,6 @@ def test_what_the_boss_sent_in_a_row_reaches_her_as_one_message(engine, store, b
     assert bridge.delivered[2][0] == "【老板在 WhatsApp 上说】\nAny news?\n（你这一轮最后的回复会原样发到老板的 WhatsApp。）"
     assert [e["status"] for e in reversed(store.inbox_list())] == ["done", "cancelled", "delivered"]
 
-
-def test_onboarding_event_takes_stock_once_and_holds_overdue_reminders_back(engine, store, bridge, clock, company):
-    store.add_company("Pool A")
-    store.agenda_add("调研 Pool A", clock.iso(-120), created_by="migration", source_card="t_old1")
-    store.agenda_add("给 Acme 写首封", clock.iso(600), company_id=company["id"], created_by="migration",
-                     source_card="t_old2")
-    store.decision_add("要不要给 Acme 打折", "对方问价")
-
-    event = inbox.onboarding(store, clock.iso())
-    assert inbox.onboarding(store, clock.iso()).get("duplicate")          # only ever once
-    body = event["body"]
-    assert "客户库：待调研 1、已调研 1。" in body
-    assert "日程：2 条待办，其中 1 条已经过了时间；有 2 条是从旧任务卡原样搬过来的。" in body
-    assert "等老板决定的事：1 条。" in body
-
-    store.update_company("Pool A", stage="parked")          # things change while the event waits in the queue
-    engine.tick()
-    assert kinds_fed(bridge) == ["接手盘点"]
-    assert "客户库：已调研 1、暂缓 1。" in bridge.delivered[-1][0]      # she reads the situation as it is now
-    assert not store.inbox_has_open("agenda_due")           # the overdue reminder waits for her to finish
-    bridge.finish()
-    engine.tick()
-    engine.tick()
-    assert kinds_fed(bridge) == ["接手盘点", "日程到点"]
-
-
 def test_a_sub_agent_problem_she_has_already_seen_is_dropped_not_fed(engine, store, bridge):
     seen = store.work_order_add("找公司", "找 5 家")
     store.work_order_update(seen["id"], status="lost", acknowledged=1)
@@ -305,17 +279,6 @@ def test_due_reminders_arrive_in_batches_of_five(engine, store, bridge, clock):
     assert [store.agenda_get(i)["status"] for i in first["payload"]["agenda_ids"][1:]] == ["done"] * 4
     second = store.inbox_last("agenda_due")
     assert second["id"] != first["id"] and len(second["payload"]["agenda_ids"]) == 2
-
-
-def test_overdue_reminders_wait_until_onboarding_is_done(engine, store, bridge, clock):
-    store.agenda_add("过期的跟进", clock.iso(-600))
-    inbox.add(store, "onboarding", "接手盘点", "先整体过一遍")
-    engine.tick()
-    assert kinds_fed(bridge) == ["接手盘点"] and store.inbox_last("agenda_due") is None
-    bridge.finish()
-    engine.tick()
-    assert store.inbox_last("agenda_due") is not None
-
 
 def test_daily_review_is_a_recurring_reminder(engine, store, bridge, clock):
     engine.boot()

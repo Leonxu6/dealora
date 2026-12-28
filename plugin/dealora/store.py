@@ -647,102 +647,12 @@ class Store(OpsMixin):
                 (company["id"],)
             ).fetchone()[0]
 
-    # ---------- company tasks (kanban cards linked to a company) ----------
 
-    def link_task(self, card_id: str, company_ref: int | str, kind: str, due_at: str | None) -> None:
-        with self.connect() as db:
-            company = self._get(db, company_ref)
-            if not company:
-                raise KeyError(f"no company {company_ref!r}")
-            db.execute(
-                "INSERT OR REPLACE INTO company_tasks (card_id, company_id, kind, due_at, status, created_at)"
-                " VALUES (?, ?, ?, ?, 'open', ?)",
-                (card_id, company["id"], kind, due_at, now_iso()),
-            )
 
-    def open_tasks(self, company_ref: int | str, kind: str | None = None) -> list[dict[str, Any]]:
-        with self.connect() as db:
-            company = self._get(db, company_ref)
-            if not company:
-                return []
-            sql = "SELECT * FROM company_tasks WHERE company_id = ? AND status = 'open'"
-            args: list[Any] = [company["id"]]
-            if kind:
-                sql += " AND kind = ?"
-                args.append(kind)
-            return [dict(r) for r in db.execute(sql, args).fetchall()]
 
-    def all_open_tasks(self) -> list[dict[str, Any]]:
-        with self.connect() as db:
-            return [dict(r) for r in db.execute("SELECT * FROM company_tasks WHERE status = 'open'").fetchall()]
-
-    def set_task_due(self, card_id: str, due_at: str) -> None:
-        with self.connect() as db:
-            db.execute("UPDATE company_tasks SET due_at = ? WHERE card_id = ?", (due_at, card_id))
-
-    def set_task_status(self, card_id: str, status: str) -> None:
-        with self.connect() as db:
-            db.execute("UPDATE company_tasks SET status = ? WHERE card_id = ?", (status, card_id))
-
-    def task_company(self, card_id: str) -> dict[str, Any] | None:
-        with self.connect() as db:
-            row = db.execute(
-                "SELECT c.* FROM company_tasks t JOIN companies c ON c.id = t.company_id WHERE t.card_id = ?",
-                (card_id,),
-            ).fetchone()
-            return dict(row) if row else None
-
-    def task_links(self) -> dict[str, dict[str, Any]]:
-        """card_id -> {company_id, company_name, kind, status}, for the workbench."""
-        with self.connect() as db:
-            rows = db.execute(
-                "SELECT t.card_id, t.kind, t.status, t.company_id, c.name AS company_name, c.slug"
-                " FROM company_tasks t JOIN companies c ON c.id = t.company_id"
-            ).fetchall()
-        return {r["card_id"]: dict(r) for r in rows}
-
-    # ---------- scheduled cards ----------
-
-    def schedule_card(self, card_id: str, due_at: str, note: str | None = None) -> None:
-        with self.connect() as db:
-            db.execute(
-                "INSERT OR REPLACE INTO scheduled_cards (card_id, due_at, status, note, created_at)"
-                " VALUES (?, ?, 'waiting', ?, ?)",
-                (card_id, due_at, note, now_iso()),
-            )
-
-    def waiting_cards(self) -> list[dict[str, Any]]:
-        with self.connect() as db:
-            return [dict(r) for r in db.execute(
-                "SELECT * FROM scheduled_cards WHERE status = 'waiting' ORDER BY due_at").fetchall()]
-
-    def mark_card(self, card_id: str, status: str) -> None:
-        with self.connect() as db:
-            db.execute(
-                "UPDATE scheduled_cards SET status = ?, released_at = CASE WHEN ? = 'released' THEN ? ELSE released_at END"
-                " WHERE card_id = ?",
-                (status, status, now_iso(), card_id),
-            )
-
-    def card_schedule(self) -> dict[str, dict[str, Any]]:
-        with self.connect() as db:
-            return {r["card_id"]: dict(r) for r in db.execute("SELECT * FROM scheduled_cards").fetchall()}
 
     # ---------- card sessions ----------
 
-    def map_card_session(self, card_id: str, session_id: str) -> None:
-        with self.connect() as db:
-            db.execute(
-                "INSERT OR IGNORE INTO card_sessions (session_id, card_id, created_at) VALUES (?, ?, ?)",
-                (session_id, card_id, now_iso()),
-            )
-
-    def card_sessions(self) -> dict[str, list[str]]:
-        out: dict[str, list[str]] = {}
-        with self.connect() as db:
-            for r in db.execute("SELECT * FROM card_sessions ORDER BY created_at").fetchall():
-                out.setdefault(r["card_id"], []).append(r["session_id"])
-        return out
 
     def emails(self, limit: int = 100) -> list[dict[str, Any]]:
         with self.connect() as db:

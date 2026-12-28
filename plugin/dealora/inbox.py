@@ -23,7 +23,6 @@ KINDS: dict[str, tuple[int, str]] = {
     "steer_resume":      (0, "接着做"),
     "boss_message":      (1, "老板的话"),
     "boss_followup":     (1, "回答老板"),
-    "onboarding":        (5, "接手盘点"),
     "reply":             (10, "客户回信"),
     "worker_problem":    (20, "子 agent 出问题"),
     "bounce":            (25, "退信"),
@@ -36,8 +35,7 @@ KINDS: dict[str, tuple[int, str]] = {
     "idle":              (90, "空闲"),
 }
 # Fed as soon as nothing of ours is in flight, even while she is busy (they queue behind her turn).
-URGENT = ("steer_resume", "boss_message", "boss_followup", "onboarding", "reply")
-# Everything else waits until the main session is idle, so the boss and sub-agent results go first.
+URGENT = ("steer_resume", "boss_message", "boss_followup", "reply")
 ROUTINE = tuple(kind for kind in KINDS if kind not in URGENT)
 # The only kinds still fed once the daily spend cap is reached.
 AT_CAP = ("steer_resume", "boss_message", "boss_followup", "reply")
@@ -291,10 +289,7 @@ def idle(store: Store, minutes: int) -> dict[str, Any]:
     return add(store, "idle", "空闲", body)
 
 
-def onboarding(store: Store, now_iso: str) -> dict[str, Any]:
-    """The first event of the new way of working: take stock before anything else is fed.
-    Overdue reminders are held back while this one is open. Added once, ever."""
-    return add(store, "onboarding", "接手盘点", _onboarding_body(store, now_iso), dedupe_key="onboarding")
+
 
 
 def refreshed(store: Store, event: dict[str, Any], now_iso: str) -> dict[str, Any]:
