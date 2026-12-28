@@ -191,11 +191,18 @@ def _text(msg: Message) -> str:
         part = None
     if part is None:
         return ""
-    try:
-        content = part.get_content()
-    except Exception:
-        payload = part.get_payload(decode=True) or b""
-        content = payload.decode(part.get_content_charset() or "utf-8", errors="replace")
+    charset = part.get_content_charset()
+    if not charset:
+        content = (part.get_payload(decode=True) or b"").decode("utf-8", errors="replace")
+    else:
+        try:
+            content = part.get_content()
+        except Exception:
+            payload = part.get_payload(decode=True) or b""
+            try:
+                content = payload.decode(charset, errors="replace")
+            except LookupError:
+                content = payload.decode("utf-8", errors="replace")
     if part.get_content_type() == "text/html":
         content = html_to_text(content)
     return content.replace("\r\n", "\n").strip()
