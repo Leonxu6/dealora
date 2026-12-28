@@ -111,10 +111,12 @@ _BULLET = re.compile(r"^(\s*)[-*+]\s+")
 
 def from_markdown(text: str) -> str:
     """Her answer (written as Markdown for the workbench) in WhatsApp's own markup: *bold*,
-    _italic_, ~strike~, headings as bold lines, bullets as •, links as "text (address)". Code stays
-    as it is: WhatsApp shows ``` blocks and `code` itself."""
+    _italic_, ~strike~, headings as bold lines, bullets as •, links as "text (address)" and
+    tables as one line per row. Code stays as it is: WhatsApp shows ``` blocks and `code` itself."""
+    from .markdown_tables import tables_to_lines
+
     out, fenced = [], False
-    for line in text.split("\n"):
+    for line in tables_to_lines(text).split("\n"):
         if line.lstrip().startswith("```"):
             fenced = not fenced
         if fenced or line.lstrip().startswith("```"):

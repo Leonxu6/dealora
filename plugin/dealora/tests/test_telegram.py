@@ -137,3 +137,16 @@ def test_an_answer_telegram_will_not_take_formatted_goes_plain(api):
                           "disable_web_page_preview": True}
     telegram.send_answer("good", "picky", "**Bold** answer")
     assert api[-1][1] == {"chat_id": "picky", "text": "**Bold** answer", "disable_web_page_preview": True}
+
+
+def test_markdown_tables_become_readable_lines():
+    md = (
+        "| Buyer | Stage | Next |\n"
+        "| --- | --- | --- |\n"
+        "| **Team Maple** | replied | call on Friday |\n"
+        "```\n| a | b |\n| --- | --- |\n| 1 | 2 |\n```"
+    )
+    assert telegram.from_markdown(md) == (
+        "<b>Team Maple</b> · stage: replied · next: call on Friday\n"
+        "| a | b |\n| --- | --- |\n| 1 | 2 |"
+    )
