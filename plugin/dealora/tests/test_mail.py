@@ -151,6 +151,23 @@ def test_parsing_a_reply_html_cc_and_attachments():
     assert message.html_to_text("<p>Hello <b>there</b></p><div>Price?</div>") == "Hello there\n\nPrice?"
 
 
+@pytest.mark.parametrize("charset", ["unknown-8bit", "x-unknown", "x-gbk", "default", "none", None])
+def test_a_message_with_an_unknown_or_missing_charset_is_still_read(charset):
+    content_type = f'Content-Type: text/plain; charset="{charset}"' if charset else "Content-Type: text/plain"
+    text = "We need 15 kg per week. 谢谢"
+    raw_message = (
+        b"From: Mary <mary@acme.example>\r\n"
+        b"To: owner@shop.example\r\n"
+        b"Subject: Re: cooperation\r\n"
+        b"Message-ID: <r1@acme.example>\r\n"
+        + content_type.encode("ascii") + b"\r\n"
+        + b"Content-Transfer-Encoding: 8bit\r\n\r\n"
+        + text.encode("utf-8")
+    )
+    parsed = message.parse(raw_message)
+    assert parsed.text == text
+
+
 def test_automatic_replies_and_quoted_text():
     away = message.parse(raw("mary@acme.example", "owner@shop.example", "自動回覆：休假中", "1 月 5 日回來",
                              Auto_Submitted="auto-replied"))
